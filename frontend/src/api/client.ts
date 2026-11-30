@@ -1,4 +1,8 @@
-const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:7860").replace(/\/+$/, "");
+const rawApiUrl = (import.meta.env.VITE_API_URL || "http://localhost:7860").trim().replace(/\/+$/, "");
+const API_BASE =
+  rawApiUrl.startsWith("http://") || rawApiUrl.startsWith("https://")
+    ? rawApiUrl
+    : `https://${rawApiUrl}`;
 
 function getToken(): string | null {
   return localStorage.getItem("mm_token");
