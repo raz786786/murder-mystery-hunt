@@ -12,9 +12,11 @@ app = FastAPI(
 )
 
 allow_all = "*" in settings.ALLOWED_ORIGINS
+normalized_origins = [o.rstrip("/") for o in settings.ALLOWED_ORIGINS]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"] if allow_all else settings.ALLOWED_ORIGINS,
+    allow_origins=["*"] if allow_all else normalized_origins,
+    allow_origin_regex=None if allow_all else r"^https://murder-mystery-hunt.*\.vercel\.app$",
     allow_credentials=not allow_all,
     allow_methods=["*"],
     allow_headers=["*"],
