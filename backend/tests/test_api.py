@@ -198,3 +198,22 @@ def test_multi_track_round_robin_and_admin_workflow():
     assert len(b3["clues"]) == 4
     assert b3["clues"][0]["status"] == "active"
 
+    # Admin edits Track C name & edits its first clue title
+    upd_track = client.put(
+        f"/api/admin/tracks/{track_c_id}",
+        headers=admin_headers,
+        json={"name": "Track C — Midnight Rooftop", "description": "Updated route", "color": "#22C55E"},
+    )
+    assert upd_track.status_code == 200
+    assert upd_track.json()["track"]["name"] == "Track C — Midnight Rooftop"
+
+    first_clue_id = track_c_clues[0]["id"]
+    upd_clue = client.put(
+        f"/api/admin/clues/{first_clue_id}",
+        headers=admin_headers,
+        json={"title": "Updated Rooftop Clue", "location_hint": "Rooftop Helipad"},
+    )
+    assert upd_clue.status_code == 200
+    assert upd_clue.json()["clue"]["title"] == "Updated Rooftop Clue"
+    assert upd_clue.json()["clue"]["location_hint"] == "Rooftop Helipad"
+

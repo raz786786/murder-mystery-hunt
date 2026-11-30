@@ -10,6 +10,7 @@ import {
   Database,
   Gavel,
   GitBranch,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -36,9 +37,12 @@ export const AdminDashboard: React.FC = () => {
   const [tracks, setTracks] = useState<Track[]>([]);
   const [selectedTrackId, setSelectedTrackId] = useState<string>("");
   const [showNewTrack, setShowNewTrack] = useState(false);
+  const [editingTrackId, setEditingTrackId] = useState<string | null>(null);
   const [newTrackName, setNewTrackName] = useState("");
   const [newTrackDesc, setNewTrackDesc] = useState("");
   const [newTrackColor, setNewTrackColor] = useState("#10B981");
+  const [newTrackActive, setNewTrackActive] = useState(true);
+  const [editingClueId, setEditingClueId] = useState<string | null>(null);
   const [clues, setClues] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [accusations, setAccusations] = useState<any[]>([]);
@@ -181,47 +185,134 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const resetClueForm = (nextOrder?: number) => {
+    const ord = nextOrder ?? visibleClues.length + 1;
+    setEditingClueId(null);
+    setOrderIndex(ord);
+    setCodeName(`CASE FILE #0${ord}`);
+    setTitle("");
+    setBriefingText("");
+    setRevealedText("");
+    setLocationHint("");
+    setFacultyHint("");
+    setRequiresPhoto(true);
+    setPhotoPrompt("Upload a team selfie with the physical clue or witness.");
+    setBasePoints(500);
+    setMinPoints(100);
+    setDecayPerMin(5);
+    setMgType("pin_code");
+    setMgTitle("");
+    setMgInstructions("");
+    setSecretPin("");
+    setPinHint("");
+    setTriviaQuestions([{ id: "q1", question: "", options: ["", "", "", ""], correct_index: 0 }]);
+    setPhotoPromptMg("Select the matching famous personalities:");
+    setPhotoItems([
+      { id: "p1", name: "", image_url: "", is_correct: true },
+      { id: "p2", name: "", image_url: "", is_correct: false },
+    ]);
+  };
+
+  const handleStartEditClue = (c: any) => {
+    setEditingClueId(c.id);
+    setOrderIndex(c.order_index);
+    setCodeName(c.code_name || "");
+    setTitle(c.title || "");
+    setBriefingText(c.briefing_text || "");
+    setRevealedText(c.revealed_clue_text || "");
+    setLocationHint(c.location_hint || "");
+    setFacultyHint(c.faculty_contact_hint || "");
+    setRequiresPhoto(Boolean(c.requires_photo_proof));
+    setPhotoPrompt(c.photo_prompt || "");
+    setBasePoints(c.base_points ?? 500);
+    setMinPoints(c.min_points ?? 100);
+    setDecayPerMin(c.decay_per_min ?? 5);
+
+    const mg = c.minigame;
+    if (mg) {
+      setMgType(mg.type as MinigameType);
+      setMgTitle(mg.title || "");
+      setMgInstructions(mg.instructions || "");
+      if (mg.type === "pin_code") {
+        setSecretPin(mg.config?.secret_pin || "");
+        setPinHint(mg.config?.hint || "");
+      } else if (mg.type === "trivia") {
+        const qs = mg.config?.questions || [];
+        setTriviaQuestions(
+          qs.length > 0
+            ? qs.map((q: any, i: number) => ({
+                id: q.id || `q${i + 1}`,
+                question: q.question || "",
+                options: q.options || ["", "", "", ""],
+                correct_index: q.correct_index ?? 0,
+              }))
+            : [{ id: "q1", question: "", options: ["", "", "", ""], correct_index: 0 }]
+        );
+      } else if (mg.type === "photo_match") {
+        setPhotoPromptMg(mg.config?.prompt || "Select the matching famous personalities:");
+        const items = mg.config?.items || [];
+        setPhotoItems(
+          items.length > 0
+            ? items.map((it: any, i: number) => ({
+                id: it.id || `p${i + 1}`,
+                name: it.name || "",
+                image_url: it.image_url || "",
+                is_correct: Boolean(it.is_correct),
+              }))
+            : [{ id: "p1", name: "", image_url: "", is_correct: true }]
+        );
+      }
+    }
+    setShowCreate(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const handleCreateClue = async (e: React.FormEvent) => {
     e.preventDefault();
     let config: any = {};
     if (mgType === "pin_code") {
       config = { prompt: "Enter Secret PIN / Code:", secret_pin: secretPin, hint: pinHint };
     } else if (mgType === "trivia") {
-      config = { pass_score: triviaQuestions.length, questions: triviaQuestions };
+      config = {
+        pass_score: Math.max(1, Math.min(triviaQuestions.length, Math.ceil(triviaQuestions.length * 0.66))),
+        questions: triviaQuestions,
+      };
     } else if (mgType === "photo_match") {
       config = { prompt: photoPromptMg, items: photoItems };
     }
 
+    const payload = {
+      track_id: selectedTrackId || undefined,
+      order_index: Number(orderIndex),
+      code_name: codeName,
+      title,
+      briefing_text: briefingText,
+      revealed_clue_text: revealedText,
+      location_hint: locationHint,
+      faculty_contact_hint: facultyHint,
+      requires_photo_proof: requiresPhoto,
+      photo_prompt: photoPrompt,
+      base_points: Number(basePoints),
+      min_points: Number(minPoints),
+      decay_per_min: Number(decayPerMin),
+      minigame: {
+        type: mgType,
+        title: mgTitle || `${mgType.toUpperCase()} Challenge`,
+        instructions: mgInstructions || "Solve this challenge to unseal the clue.",
+        config,
+      },
+    };
+
     try {
-      await api.adminCreateClue({
-        track_id: selectedTrackId || undefined,
-        order_index: Number(orderIndex),
-        code_name: codeName,
-        title,
-        briefing_text: briefingText,
-        revealed_clue_text: revealedText,
-        location_hint: locationHint,
-        faculty_contact_hint: facultyHint,
-        requires_photo_proof: requiresPhoto,
-        photo_prompt: photoPrompt,
-        base_points: Number(basePoints),
-        min_points: Number(minPoints),
-        decay_per_min: Number(decayPerMin),
-        minigame: {
-          type: mgType,
-          title: mgTitle || `${mgType.toUpperCase()} Challenge`,
-          instructions: mgInstructions || "Solve this challenge to unseal the clue.",
-          config,
-        },
-      });
-      notify("New clue & minigame created!");
+      if (editingClueId) {
+        await api.adminUpdateClue(editingClueId, payload);
+        notify("Clue & minigame updated!");
+      } else {
+        await api.adminCreateClue(payload);
+        notify("New clue & minigame created!");
+      }
       setShowCreate(false);
-      setTitle("");
-      setBriefingText("");
-      setRevealedText("");
-      setLocationHint("");
-      setFacultyHint("");
-      setSecretPin("");
+      resetClueForm();
       await loadAll();
     } catch (err: any) {
       notify(err.message);
@@ -242,20 +333,42 @@ export const AdminDashboard: React.FC = () => {
   const handleCreateTrack = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await api.adminCreateTrack({
-        name: newTrackName,
-        description: newTrackDesc,
-        color: newTrackColor,
-      });
-      setSelectedTrackId(res.track.id);
+      if (editingTrackId) {
+        const res = await api.adminUpdateTrack(editingTrackId, {
+          name: newTrackName,
+          description: newTrackDesc,
+          color: newTrackColor,
+          is_active: newTrackActive,
+        });
+        notify(`Updated workflow track "${res.track.name}"!`);
+      } else {
+        const res = await api.adminCreateTrack({
+          name: newTrackName,
+          description: newTrackDesc,
+          color: newTrackColor,
+          is_active: newTrackActive,
+        });
+        setSelectedTrackId(res.track.id);
+        notify(`Created workflow track "${res.track.name}"!`);
+      }
+      setEditingTrackId(null);
       setNewTrackName("");
       setNewTrackDesc("");
+      setNewTrackActive(true);
       setShowNewTrack(false);
-      notify(`Created workflow track "${res.track.name}"!`);
       await loadAll();
     } catch (err: any) {
       notify(err.message);
     }
+  };
+
+  const handleStartEditTrack = (tr: Track) => {
+    setEditingTrackId(tr.id);
+    setNewTrackName(tr.name);
+    setNewTrackDesc(tr.description || "");
+    setNewTrackColor(tr.color || "#C81D25");
+    setNewTrackActive(tr.is_active !== false);
+    setShowNewTrack(true);
   };
 
   const handleCloneTrack = async () => {
@@ -618,17 +731,33 @@ export const AdminDashboard: React.FC = () => {
               </div>
               <div className="flex flex-wrap gap-2">
                 {selectedTrack && (
-                  <button
-                    type="button"
-                    onClick={handleCloneTrack}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 font-mono-case text-xs text-[#E8DFCA] hover:bg-white/10"
-                  >
-                    <Copy className="h-3.5 w-3.5" /> Clone Track
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => handleStartEditTrack(selectedTrack)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 font-mono-case text-xs text-[#E8DFCA] hover:bg-white/10"
+                    >
+                      <Pencil className="h-3.5 w-3.5" /> Edit Track
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCloneTrack}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 font-mono-case text-xs text-[#E8DFCA] hover:bg-white/10"
+                    >
+                      <Copy className="h-3.5 w-3.5" /> Clone Track
+                    </button>
+                  </>
                 )}
                 <button
                   type="button"
-                  onClick={() => setShowNewTrack((v) => !v)}
+                  onClick={() => {
+                    setEditingTrackId(null);
+                    setNewTrackName("");
+                    setNewTrackDesc("");
+                    setNewTrackColor("#10B981");
+                    setNewTrackActive(true);
+                    setShowNewTrack((v) => !v);
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4A359]/50 bg-[#D4A359]/15 px-3 py-2 font-mono-case text-xs font-bold text-[#F4EFE4] hover:bg-[#D4A359]/25"
                 >
                   <Plus className="h-3.5 w-3.5" /> New Track
@@ -686,35 +815,60 @@ export const AdminDashboard: React.FC = () => {
             {showNewTrack && (
               <form
                 onSubmit={handleCreateTrack}
-                className="grid gap-3 rounded-xl border border-white/10 bg-black/40 p-4 sm:grid-cols-4"
+                className="space-y-3 rounded-xl border border-white/10 bg-black/40 p-4"
               >
-                <input
-                  required
-                  value={newTrackName}
-                  onChange={(e) => setNewTrackName(e.target.value)}
-                  placeholder="Track Name (e.g. Track C — Emerald Trail)"
-                  className="rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-xs text-white sm:col-span-2"
-                />
-                <input
-                  value={newTrackDesc}
-                  onChange={(e) => setNewTrackDesc(e.target.value)}
-                  placeholder="Campus Route Summary"
-                  className="rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-xs text-white"
-                />
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={newTrackColor}
-                    onChange={(e) => setNewTrackColor(e.target.value)}
-                    className="h-9 w-10 cursor-pointer rounded border border-white/15 bg-transparent"
-                  />
+                <div className="flex items-center justify-between">
+                  <span className="font-mono-case text-xs font-bold uppercase text-[#D4A359]">
+                    {editingTrackId ? "Edit Workflow Track" : "Create New Workflow Track"}
+                  </span>
                   <button
-                    type="submit"
-                    className="flex-1 rounded-lg bg-[#C81D25] py-2 font-mono-case text-xs font-bold uppercase text-white hover:bg-[#A4161A]"
+                    type="button"
+                    onClick={() => {
+                      setShowNewTrack(false);
+                      setEditingTrackId(null);
+                    }}
+                    className="text-xs text-[#9E9688] hover:text-white"
                   >
-                    Create
+                    Cancel
                   </button>
                 </div>
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <input
+                    required
+                    value={newTrackName}
+                    onChange={(e) => setNewTrackName(e.target.value)}
+                    placeholder="Track Name (e.g. Track C — Emerald Trail)"
+                    className="rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-xs text-white sm:col-span-2"
+                  />
+                  <input
+                    value={newTrackDesc}
+                    onChange={(e) => setNewTrackDesc(e.target.value)}
+                    placeholder="Campus Route Summary"
+                    className="rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-xs text-white"
+                  />
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      value={newTrackColor}
+                      onChange={(e) => setNewTrackColor(e.target.value)}
+                      className="h-9 w-10 cursor-pointer rounded border border-white/15 bg-transparent"
+                    />
+                    <button
+                      type="submit"
+                      className="flex-1 rounded-lg bg-[#C81D25] py-2 font-mono-case text-xs font-bold uppercase text-white hover:bg-[#A4161A]"
+                    >
+                      {editingTrackId ? "Save Track" : "Create"}
+                    </button>
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-xs text-[#E8DFCA]">
+                  <input
+                    type="checkbox"
+                    checked={newTrackActive}
+                    onChange={(e) => setNewTrackActive(e.target.checked)}
+                  />
+                  Active in auto round-robin assignment for new teams
+                </label>
               </form>
             )}
           </div>
@@ -730,7 +884,15 @@ export const AdminDashboard: React.FC = () => {
               )}
             </div>
             <button
-              onClick={() => setShowCreate((v) => !v)}
+              onClick={() => {
+                if (showCreate) {
+                  setShowCreate(false);
+                  resetClueForm();
+                } else {
+                  resetClueForm();
+                  setShowCreate(true);
+                }
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4A359] px-4 py-2 font-mono-case text-xs font-bold uppercase text-[#090A0F] hover:bg-[#E4B870]"
             >
               <Plus className="h-4 w-4" />{" "}
@@ -740,7 +902,23 @@ export const AdminDashboard: React.FC = () => {
 
           {showCreate && (
             <form onSubmit={handleCreateClue} className="dossier-card space-y-4 rounded-2xl p-6">
-              <h4 className="font-display text-lg font-bold text-[#D4A359]">New Case File Builder</h4>
+              <div className="flex items-center justify-between">
+                <h4 className="font-display text-lg font-bold text-[#D4A359]">
+                  {editingClueId ? "Edit Case File & Minigame" : "New Case File Builder"}
+                </h4>
+                {editingClueId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCreate(false);
+                      resetClueForm();
+                    }}
+                    className="text-xs text-[#9E9688] hover:text-white"
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+              </div>
 
               <div className="grid gap-3 sm:grid-cols-3">
                 <input
@@ -1156,7 +1334,7 @@ export const AdminDashboard: React.FC = () => {
                 type="submit"
                 className="w-full rounded-xl bg-[#C81D25] py-3 font-mono-case text-sm font-bold uppercase text-white hover:bg-[#A4161A]"
               >
-                Save Clue & Minigame
+                {editingClueId ? "Update Clue & Minigame" : "Save Clue & Minigame"}
               </button>
             </form>
           )}
@@ -1195,13 +1373,24 @@ export const AdminDashboard: React.FC = () => {
                           ` • Secret PIN: ${c.minigame.config?.secret_pin}`}
                       </p>
                     </div>
-                    <button
-                      onClick={() => handleDeleteClue(c.id)}
-                      className="rounded-lg border border-[#C81D25]/40 p-2 text-[#FF6B70] hover:bg-[#C81D25]/20"
-                      title="Delete Clue"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleStartEditClue(c)}
+                        className="rounded-lg border border-[#D4A359]/40 p-2 text-[#D4A359] hover:bg-[#D4A359]/15"
+                        title="Edit Clue & Minigame"
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteClue(c.id)}
+                        className="rounded-lg border border-[#C81D25]/40 p-2 text-[#FF6B70] hover:bg-[#C81D25]/20"
+                        title="Delete Clue"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                   <ArrowDown className="my-1.5 h-4 w-4 text-[#D4A359]/60" />
                 </div>

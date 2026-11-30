@@ -511,6 +511,17 @@ class InMemoryRepository:
         self.tracks[tid] = track
         return dict(track)
 
+    def update_track(self, track_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
+        if track_id not in self.tracks:
+            return None
+        clean = {k: v for k, v in updates.items() if v is not None}
+        if "name" in clean:
+            clean["name"] = clean["name"].strip()
+        if "description" in clean:
+            clean["description"] = clean["description"].strip()
+        self.tracks[track_id].update(clean)
+        return dict(self.tracks[track_id])
+
     def delete_track(self, track_id: str) -> bool:
         if track_id not in self.tracks:
             return False
@@ -822,6 +833,17 @@ class SupabaseRepository:
             "is_active": data.get("is_active", True),
         }
         return self._rest("POST", "tracks", json_body=payload)[0]
+
+    def update_track(self, track_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
+        clean = {k: v for k, v in updates.items() if v is not None}
+        if "name" in clean:
+            clean["name"] = clean["name"].strip()
+        if "description" in clean:
+            clean["description"] = clean["description"].strip()
+        if not clean:
+            return self.get_track(track_id)
+        rows = self._rest("PATCH", "tracks", params={"id": f"eq.{track_id}"}, json_body=clean)
+        return rows[0] if rows else None
 
     def delete_track(self, track_id: str) -> bool:
         rows = self._rest("DELETE", "tracks", params={"id": f"eq.{track_id}"})

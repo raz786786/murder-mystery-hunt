@@ -99,6 +99,11 @@ export const api = {
   adminCreateTrack: (payload: { name: string; description: string; color: string; is_active?: boolean }) =>
     request<{ track: any }>("/api/admin/tracks", { method: "POST", body: JSON.stringify(payload) }),
 
+  adminUpdateTrack: (
+    trackId: string,
+    payload: { name?: string; description?: string; color?: string; is_active?: boolean }
+  ) => request<{ track: any }>(`/api/admin/tracks/${trackId}`, { method: "PUT", body: JSON.stringify(payload) }),
+
   adminCloneTrack: (trackId: string, payload: { name: string; description: string; color: string }) =>
     request<{ track: any }>(`/api/admin/tracks/${trackId}/clone`, {
       method: "POST",

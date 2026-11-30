@@ -16,6 +16,7 @@ from app.schemas import (
     ReviewPhotoRequest,
     TrackCloneRequest,
     TrackCreateRequest,
+    TrackUpdateRequest,
 )
 from app.scoring import calculate_time_based_points
 from app.security import validate_external_image_url, validate_image_upload
@@ -175,6 +176,17 @@ def admin_create_track(req: TrackCreateRequest, _admin: dict[str, Any] = Depends
     return {"track": created}
 
 
+@router.put("/tracks/{track_id}")
+def admin_update_track(
+    track_id: str, req: TrackUpdateRequest, _admin: dict[str, Any] = Depends(require_admin)
+):
+    repo = get_repo()
+    updated = repo.update_track(track_id, req.model_dump(exclude_none=True))
+    if not updated:
+        raise HTTPException(status_code=404, detail="Track not found.")
+    return {"track": updated}
+
+
 @router.post("/tracks/{track_id}/clone", status_code=status.HTTP_201_CREATED)
 def admin_clone_track(
     track_id: str, req: TrackCloneRequest, _admin: dict[str, Any] = Depends(require_admin)
@@ -231,6 +243,9 @@ def admin_update_clue(
     repo = get_repo()
     clue_updates = req.model_dump(exclude={"minigame"}, exclude_none=True)
     mg_updates = req.minigame.model_dump() if req.minigame is not None else None
+    if mg_updates and mg_updates["type"] == "photo_match":
+        for item in mg_updates.get("config", {}).get("items", []):
+            item["image_url"] = validate_external_image_url(item.get("image_url", ""))
     updated = repo.update_clue_with_minigame(clue_id, clue_updates, mg_updates)
     if not updated:
         raise HTTPException(status_code=404, detail="Clue not found.")
