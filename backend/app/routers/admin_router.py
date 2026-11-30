@@ -1,10 +1,14 @@
+import uuid
 from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 
 from app.auth import require_admin
 from app.database import get_repo, utc_now_iso
+from app.question_bank import DEFAULT_PERSONALITIES_BANK, DEFAULT_TRIVIA_BANK
 from app.schemas import (
     AssignTeamTrackRequest,
+    BankPersonalityCreateRequest,
+    BankTriviaCreateRequest,
     ClueCreateRequest,
     ClueUpdateRequest,
     EliminateTeamRequest,
@@ -14,8 +18,13 @@ from app.schemas import (
     TrackCreateRequest,
 )
 from app.scoring import calculate_time_based_points
+from app.security import validate_external_image_url, validate_image_upload
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
+
+# Session-extensible question & personality bank (pre-seeded with rich defaults)
+_CUSTOM_TRIVIA_BANK: list[dict[str, Any]] = []
+_CUSTOM_PERSONALITIES_BANK: list[dict[str, Any]] = []
 
 
 @router.get("/overview")
@@ -207,6 +216,10 @@ def admin_create_clue(req: ClueCreateRequest, _admin: dict[str, Any] = Depends(r
         if tracks:
             clue_data["track_id"] = tracks[0]["id"]
     mg_data = req.minigame.model_dump()
+    # SSRF / XSS validation on photo_match image URLs
+    if mg_data["type"] == "photo_match":
+        for item in mg_data.get("config", {}).get("items", []):
+            item["image_url"] = validate_external_image_url(item.get("image_url", ""))
     created = repo.create_clue_with_minigame(clue_data, mg_data)
     return {"clue": created}
 
@@ -240,10 +253,137 @@ async def upload_minigame_asset(
 ):
     repo = get_repo()
     content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Empty file.")
-    url = repo.upload_image("minigame-assets", file.filename or "asset.jpg", content, file.content_type or "image/jpeg")
+    safe_mime = validate_image_upload(content, file.content_type)
+    url = repo.upload_image("minigame-assets", file.filename or "asset.jpg", content, safe_mime)
     return {"url": url}
+
+
+# ---------- Live Team Workflow Output View ----------
+@router.get("/workflow-status")
+def admin_workflow_status(_admin: dict[str, Any] = Depends(require_admin)):
+    """
+    Returns each Track as a live workflow pipeline showing which teams are
+    currently on each clue step (or at the Final Accusation / Case Solved).
+    """
+    repo = get_repo()
+    tracks = repo.list_tracks()
+    all_clues = repo.list_clues()
+    teams = repo.list_teams()
+    all_subs = repo.list_photo_submissions()
+    all_acc = repo.list_final_accusations()
+
+    # Index latest photo submission by (team_id, clue_id)
+    latest_sub_map: dict[tuple[str, str], dict[str, Any]] = {}
+    for s in all_subs:
+        key = (s["team_id"], s["clue_id"])
+        if key not in latest_sub_map:
+            latest_sub_map[key] = s
+
+    solved_final_teams = {a["team_id"] for a in all_acc if a.get("is_correct")}
+
+    workflows = []
+    for tr in tracks:
+        tid = tr["id"]
+        t_clues = [c for c in all_clues if c.get("track_id") == tid]
+        t_teams = [tm for tm in teams if tm.get("track_id") == tid]
+
+        nodes = [
+            {
+                "clue_id": c["id"],
+                "order_index": c["order_index"],
+                "code_name": c["code_name"],
+                "title": c["title"],
+                "location_hint": c["location_hint"],
+                "minigame_type": c.get("minigame", {}).get("type") if c.get("minigame") else None,
+                "teams": [],
+            }
+            for c in t_clues
+        ]
+        final_stage_teams: list[dict[str, Any]] = []
+        solved_teams: list[dict[str, Any]] = []
+
+        for tm in t_teams:
+            prog_list = repo.get_team_progress_list(tm["id"])
+            prog_by_clue = {p["clue_id"]: p for p in prog_list}
+            team_badge = {
+                "id": tm["id"],
+                "team_name": tm["team_name"] or tm["username"],
+                "total_points": tm["total_points"],
+                "is_eliminated": tm["is_eliminated"],
+                "status": "active",
+            }
+
+            if tm["id"] in solved_final_teams:
+                solved_teams.append({**team_badge, "status": "solved"})
+                continue
+
+            placed = False
+            for idx, c in enumerate(t_clues):
+                p = prog_by_clue.get(c["id"])
+                if not p or not p.get("completed_at"):
+                    # This is the team's current active clue node
+                    if p and p.get("minigame_solved_at"):
+                        sub = latest_sub_map.get((tm["id"], c["id"]))
+                        if sub and sub["status"] == "pending":
+                            team_badge["status"] = "pending_review"
+                        elif sub and sub["status"] == "rejected":
+                            team_badge["status"] = "rejected"
+                        else:
+                            team_badge["status"] = "awaiting_photo"
+                    else:
+                        team_badge["status"] = "active"
+                    nodes[idx]["teams"].append(team_badge)
+                    placed = True
+                    break
+
+            if not placed:
+                final_stage_teams.append({**team_badge, "status": "final_stage"})
+
+        workflows.append(
+            {
+                "track": tr,
+                "nodes": nodes,
+                "final_stage_teams": final_stage_teams,
+                "solved_teams": solved_teams,
+            }
+        )
+
+    return {"workflows": workflows}
+
+
+# ---------- Trivia & Famous Personalities Bank ----------
+@router.get("/question-bank")
+def admin_get_question_bank(_admin: dict[str, Any] = Depends(require_admin)):
+    return {
+        "trivia": DEFAULT_TRIVIA_BANK + _CUSTOM_TRIVIA_BANK,
+        "personalities": DEFAULT_PERSONALITIES_BANK + _CUSTOM_PERSONALITIES_BANK,
+    }
+
+
+@router.post("/question-bank/trivia", status_code=status.HTTP_201_CREATED)
+def admin_add_trivia_bank_item(
+    req: BankTriviaCreateRequest, _admin: dict[str, Any] = Depends(require_admin)
+):
+    if req.correct_index >= len(req.options):
+        raise HTTPException(status_code=400, detail="correct_index out of range for options.")
+    item = {"id": f"ctb-{uuid.uuid4().hex[:8]}", **req.model_dump()}
+    _CUSTOM_TRIVIA_BANK.append(item)
+    return {"item": item}
+
+
+@router.post("/question-bank/personality", status_code=status.HTTP_201_CREATED)
+def admin_add_personality_bank_item(
+    req: BankPersonalityCreateRequest, _admin: dict[str, Any] = Depends(require_admin)
+):
+    safe_url = validate_external_image_url(req.image_url)
+    item = {
+        "id": f"cfp-{uuid.uuid4().hex[:8]}",
+        "name": req.name.strip(),
+        "category": req.category.strip(),
+        "image_url": safe_url,
+    }
+    _CUSTOM_PERSONALITIES_BANK.append(item)
+    return {"item": item}
 
 
 # ---------- Teams & Elimination ----------

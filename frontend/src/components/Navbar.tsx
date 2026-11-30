@@ -56,9 +56,10 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, onNavigate }) => {
                 <Trophy className="h-4 w-4" />
                 <span className="hidden sm:inline">Leaderboard</span>
               </button>
-              <div className="hidden items-center gap-1.5 rounded-lg border border-[#D4A359]/30 bg-[#D4A359]/10 px-2.5 py-1 font-mono-case text-xs text-[#E8C688] sm:flex">
-                <Award className="h-3.5 w-3.5" />
-                {user.total_points} PTS
+              <div className="flex items-center gap-1 rounded-lg border border-[#D4A359]/30 bg-[#D4A359]/10 px-2 py-1 font-mono-case text-[11px] text-[#E8C688] sm:px-2.5 sm:text-xs">
+                <Award className="h-3.5 w-3.5 shrink-0" />
+                <span>{user.total_points}</span>
+                <span className="hidden sm:inline">PTS</span>
               </div>
             </>
           )}

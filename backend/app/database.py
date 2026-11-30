@@ -5,6 +5,8 @@ from typing import Any
 
 from app.auth import hash_password, verify_password
 from app.config import settings
+from app.question_bank import DEFAULT_PERSONALITIES_BANK, DEFAULT_TRIVIA_BANK
+from app.security import sanitize_postgrest_ilike
 
 
 def utc_now_iso() -> str:
@@ -763,10 +765,13 @@ class SupabaseRepository:
         return self._rest("PATCH", "event_settings", params={"id": "eq.1"}, json_body=clean)[0]
 
     def get_user_by_username(self, username: str) -> dict[str, Any] | None:
+        safe_user = sanitize_postgrest_ilike(username)
+        if not safe_user:
+            return None
         rows = self._rest(
             "GET",
             "users",
-            params={"username": f"ilike.{username.strip()}", "select": "*"},
+            params={"username": f"ilike.{safe_user}", "select": "*"},
         )
         return rows[0] if rows else None
 

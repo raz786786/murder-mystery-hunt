@@ -6,13 +6,19 @@ import { useAuth } from "../context/AuthContext";
 export const AuthPage: React.FC = () => {
   const { setSession } = useAuth();
   const [mode, setMode] = useState<"login" | "register">("login");
-  const [eventInfo, setEventInfo] = useState({
+  const [eventInfo, setEventInfo] = useState<{
+    event_title: string;
+    event_subtitle: string;
+    admin_mfa_enabled?: boolean;
+  }>({
     event_title: "The Crimson Gala — Murder Mystery Hunt",
     event_subtitle: "Follow the interconnected clues, interrogate witnesses, and unmask the killer.",
+    admin_mfa_enabled: false,
   });
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaCode, setMfaCode] = useState("");
   const [teamName, setTeamName] = useState("");
   const [members, setMembers] = useState("");
   const [joinCode, setJoinCode] = useState("");
@@ -29,7 +35,7 @@ export const AuthPage: React.FC = () => {
     setLoading(true);
     try {
       if (mode === "login") {
-        const res = await api.login({ username, password });
+        const res = await api.login({ username, password, mfa_code: mfaCode || undefined });
         setSession(res.access_token, res.user);
       } else {
         const res = await api.registerTeam({
@@ -169,12 +175,29 @@ export const AuthPage: React.FC = () => {
             <input
               required
               type="password"
+              autoComplete={mode === "login" ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-sm text-white placeholder:text-white/25 focus:border-[#C81D25] focus:outline-none"
             />
           </div>
+
+          {mode === "login" && eventInfo.admin_mfa_enabled && (
+            <div>
+              <label className="mb-1 block font-mono-case text-[11px] uppercase tracking-wider text-[#D4A359]">
+                Admin MFA Code (Admins Only)
+              </label>
+              <input
+                type="password"
+                autoComplete="one-time-code"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                placeholder="Enter 2FA code if signing in as Admin"
+                className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 font-mono-case text-sm text-white placeholder:text-white/25 focus:border-[#C81D25] focus:outline-none"
+              />
+            </div>
+          )}
 
           <button
             type="submit"

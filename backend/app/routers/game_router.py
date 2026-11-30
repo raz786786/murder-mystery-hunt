@@ -5,10 +5,9 @@ from app.auth import get_current_user_payload, require_team
 from app.database import get_repo, utc_now_iso
 from app.schemas import FinalAccusationRequest, MinigameSubmitRequest
 from app.scoring import calculate_time_based_points, evaluate_minigame, sanitize_minigame_for_team
+from app.security import rate_limit, validate_image_upload
 
 router = APIRouter(prefix="/api/game", tags=["game"])
-
-MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB
 
 
 def _ensure_active_team(repo, team_id: str) -> dict[str, Any]:
@@ -150,7 +149,10 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
     }
 
 
-@router.post("/clues/{clue_id}/submit-minigame")
+@router.post(
+    "/clues/{clue_id}/submit-minigame",
+    dependencies=[Depends(rate_limit("minigame", max_requests=30, window_seconds=60))],
+)
 def submit_minigame(
     clue_id: str,
     req: MinigameSubmitRequest,
@@ -163,6 +165,10 @@ def submit_minigame(
     clue = repo.get_clue(clue_id)
     if not clue:
         raise HTTPException(status_code=404, detail="Clue not found.")
+
+    # IDOR / BOLA check: ensure clue belongs to the team's assigned track
+    if team.get("track_id") and clue.get("track_id") and clue["track_id"] != team["track_id"]:
+        raise HTTPException(status_code=403, detail="Access denied: this clue belongs to another track.")
 
     prog = repo.get_progress(team_id, clue_id)
     if not prog:
@@ -224,7 +230,10 @@ def submit_minigame(
     }
 
 
-@router.post("/clues/{clue_id}/upload-photo")
+@router.post(
+    "/clues/{clue_id}/upload-photo",
+    dependencies=[Depends(rate_limit("upload_photo", max_requests=12, window_seconds=60))],
+)
 async def upload_photo_proof(
     clue_id: str,
     file: UploadFile = File(...),
@@ -233,11 +242,15 @@ async def upload_photo_proof(
 ):
     repo = get_repo()
     team_id = payload["sub"]
-    _ensure_active_team(repo, team_id)
+    team = _ensure_active_team(repo, team_id)
 
     clue = repo.get_clue(clue_id)
     if not clue:
         raise HTTPException(status_code=404, detail="Clue not found.")
+
+    # IDOR / BOLA check: ensure clue belongs to the team's assigned track
+    if team.get("track_id") and clue.get("track_id") and clue["track_id"] != team["track_id"]:
+        raise HTTPException(status_code=403, detail="Access denied: this clue belongs to another track.")
 
     prog = repo.get_progress(team_id, clue_id)
     if not prog or not prog.get("minigame_solved_at"):
@@ -254,16 +267,9 @@ async def upload_photo_proof(
         )
 
     content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
-    if len(content) > MAX_IMAGE_BYTES:
-        raise HTTPException(status_code=413, detail="Image exceeds 8MB limit. Please compress or retake.")
+    safe_mime = validate_image_upload(content, file.content_type)
 
-    content_type = file.content_type or "image/jpeg"
-    if not content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="Only image files (JPG, PNG, WEBP) are accepted.")
-
-    image_url = repo.upload_image("clue-proofs", file.filename or "proof.jpg", content, content_type)
+    image_url = repo.upload_image("clue-proofs", file.filename or "proof.jpg", content, safe_mime)
     submission = repo.create_photo_submission(
         {
             "team_id": team_id,
@@ -279,7 +285,10 @@ async def upload_photo_proof(
     }
 
 
-@router.post("/final-accusation")
+@router.post(
+    "/final-accusation",
+    dependencies=[Depends(rate_limit("final_accusation", max_requests=10, window_seconds=60))],
+)
 def submit_final_accusation(
     req: FinalAccusationRequest,
     payload: dict[str, Any] = Depends(require_team),

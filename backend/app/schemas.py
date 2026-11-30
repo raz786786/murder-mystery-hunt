@@ -12,8 +12,22 @@ class TeamRegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    username: str
-    password: str
+    username: str = Field(..., min_length=1, max_length=60)
+    password: str = Field(..., min_length=1, max_length=128)
+    mfa_code: str = Field(default="", max_length=20)
+
+
+class BankTriviaCreateRequest(BaseModel):
+    category: str = Field(default="General", max_length=40)
+    question: str = Field(..., min_length=5, max_length=300)
+    options: list[str] = Field(..., min_length=2, max_length=6)
+    correct_index: int = Field(..., ge=0)
+
+
+class BankPersonalityCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    category: str = Field(default="Famous", max_length=40)
+    image_url: str = Field(..., min_length=8, max_length=600)
 
 
 class AuthResponse(BaseModel):

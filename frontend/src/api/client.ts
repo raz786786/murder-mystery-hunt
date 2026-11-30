@@ -5,12 +5,13 @@ const API_BASE =
     : `https://${rawApiUrl}`;
 
 function getToken(): string | null {
-  return localStorage.getItem("mm_token");
+  return sessionStorage.getItem("mm_token");
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers = new Headers(options.headers || {});
+  headers.set("X-Requested-With", "XMLHttpRequest");
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
@@ -31,7 +32,7 @@ export const api = {
 
   // Auth
   getEventInfo: () =>
-    request<{ event_title: string; event_subtitle: string; is_active: boolean }>("/api/auth/event-info"),
+    request<{ event_title: string; event_subtitle: string; is_active: boolean; admin_mfa_enabled?: boolean }>("/api/auth/event-info"),
 
   registerTeam: (body: {
     username: string;
@@ -41,7 +42,7 @@ export const api = {
     join_code: string;
   }) => request<{ access_token: string; user: any }>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
 
-  login: (body: { username: string; password: string }) =>
+  login: (body: { username: string; password: string; mfa_code?: string }) =>
     request<{ access_token: string; user: any }>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
 
   getMe: () => request<any>("/api/auth/me"),
@@ -143,4 +144,26 @@ export const api = {
     request<{ settings: any }>("/api/admin/settings", { method: "PATCH", body: JSON.stringify(payload) }),
 
   adminListAccusations: () => request<{ accusations: any[] }>("/api/admin/accusations"),
+
+  adminWorkflowStatus: () => request<{ workflows: any[] }>("/api/admin/workflow-status"),
+
+  adminQuestionBank: () =>
+    request<{ trivia: any[]; personalities: any[] }>("/api/admin/question-bank"),
+
+  adminAddBankTrivia: (payload: {
+    category: string;
+    question: string;
+    options: string[];
+    correct_index: number;
+  }) =>
+    request<{ item: any }>("/api/admin/question-bank/trivia", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  adminAddBankPersonality: (payload: { name: string; category: string; image_url: string }) =>
+    request<{ item: any }>("/api/admin/question-bank/personality", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };

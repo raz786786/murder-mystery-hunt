@@ -51,6 +51,8 @@ export const MinigamePhotoMatch: React.FC<Props> = ({ minigame, submitting, onSu
                 <img
                   src={item.image_url}
                   alt={item.name}
+                  loading="lazy"
+                  decoding="async"
                   className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
                 />
               </div>

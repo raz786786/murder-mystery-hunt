@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from "react";
 import {
+  Activity,
   ArrowDown,
+  ArrowRight,
   Ban,
   Camera,
   CheckCircle2,
   Copy,
+  Database,
   Gavel,
   GitBranch,
   Plus,
@@ -22,7 +25,7 @@ import { api } from "../api/client";
 import type { EventSettings, MinigameType, PhotoSubmission, Track } from "../types";
 import { compressImage } from "../utils/compressImage";
 
-type AdminTab = "reviews" | "clues" | "teams" | "settings";
+type AdminTab = "reviews" | "flow" | "clues" | "teams" | "settings";
 
 export const AdminDashboard: React.FC = () => {
   const [tab, setTab] = useState<AdminTab>("reviews");
@@ -39,6 +42,11 @@ export const AdminDashboard: React.FC = () => {
   const [clues, setClues] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [accusations, setAccusations] = useState<any[]>([]);
+  const [workflows, setWorkflows] = useState<any[]>([]);
+  const [triviaBank, setTriviaBank] = useState<any[]>([]);
+  const [personalitiesBank, setPersonalitiesBank] = useState<any[]>([]);
+  const [showTriviaBank, setShowTriviaBank] = useState(false);
+  const [showFacesBank, setShowFacesBank] = useState(false);
   const [settingsForm, setSettingsForm] = useState<EventSettings | null>(null);
   const [bannerMsg, setBannerMsg] = useState<string>("");
 
@@ -74,13 +82,15 @@ export const AdminDashboard: React.FC = () => {
   ]);
 
   const loadAll = async () => {
-    const [ov, subs, tr, cl, tm, acc] = await Promise.all([
+    const [ov, subs, tr, cl, tm, acc, wf, bank] = await Promise.all([
       api.adminOverview(),
       api.adminSubmissions(statusFilter === "all" ? undefined : statusFilter),
       api.adminListTracks(),
       api.adminListClues(),
       api.adminListTeams(),
       api.adminListAccusations(),
+      api.adminWorkflowStatus(),
+      api.adminQuestionBank(),
     ]);
     setOverview(ov);
     setSettingsForm(ov.settings);
@@ -89,6 +99,9 @@ export const AdminDashboard: React.FC = () => {
     setClues(cl.clues);
     setTeams(tm.teams);
     setAccusations(acc.accusations);
+    setWorkflows(wf.workflows);
+    setTriviaBank(bank.trivia);
+    setPersonalitiesBank(bank.personalities);
 
     const activeTid =
       selectedTrackId && tr.tracks.some((x: Track) => x.id === selectedTrackId)
@@ -319,19 +332,20 @@ export const AdminDashboard: React.FC = () => {
 
       {/* Navigation Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
-        <div className="flex flex-wrap gap-2">
+        <div className="flex w-full gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:pb-0">
           {[
-            { id: "reviews", label: "Photo Review Queue", icon: Camera, count: overview?.pending_reviews },
-            { id: "clues", label: "Clues & Minigames", icon: FilePlus2 },
-            { id: "teams", label: "Squads & Eliminations", icon: Users },
-            { id: "settings", label: "Event Settings", icon: Settings },
+            { id: "reviews", label: "Photo Queue", icon: Camera, count: overview?.pending_reviews },
+            { id: "flow", label: "Live Team Flow", icon: Activity },
+            { id: "clues", label: "Workflow Builder", icon: FilePlus2 },
+            { id: "teams", label: "Squads", icon: Users },
+            { id: "settings", label: "Settings", icon: Settings },
           ].map((t) => {
             const Icon = t.icon;
             return (
               <button
                 key={t.id}
                 onClick={() => setTab(t.id as AdminTab)}
-                className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
                   tab === t.id
                     ? "bg-[#C81D25] text-white"
                     : "border border-white/10 bg-white/[0.03] text-[#C8C0B0] hover:text-white"
@@ -355,6 +369,136 @@ export const AdminDashboard: React.FC = () => {
           <RefreshCw className="h-3.5 w-3.5" /> Refresh
         </button>
       </div>
+
+      {/* TAB: LIVE TEAM WORKFLOW OUTPUT */}
+      {tab === "flow" && (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-xl font-bold text-[#F4EFE4]">
+                Live Squad Workflow Tracker
+              </h3>
+              <p className="text-xs text-[#9E9688]">
+                Real-time flow view showing exactly where every assigned squad is across each campus trail.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2 font-mono-case text-[10px]">
+              <span className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 text-sky-200">
+                Active
+              </span>
+              <span className="rounded border border-[#D4A359]/50 bg-[#D4A359]/15 px-2 py-0.5 text-[#F4D08C]">
+                Awaiting Photo
+              </span>
+              <span className="rounded border border-amber-500/50 bg-amber-500/20 px-2 py-0.5 text-amber-300">
+                Pending Review
+              </span>
+              <span className="rounded border border-emerald-500/50 bg-emerald-500/15 px-2 py-0.5 text-emerald-300">
+                Solved
+              </span>
+              <span className="rounded border border-[#C81D25]/60 bg-[#C81D25]/20 px-2 py-0.5 text-[#FF8A8E]">
+                Eliminated
+              </span>
+            </div>
+          </div>
+
+          {workflows.map((wf) => (
+            <div key={wf.track.id} className="dossier-card space-y-4 rounded-2xl p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="h-3 w-3 rounded-full"
+                    style={{ backgroundColor: wf.track.color || "#C81D25" }}
+                  />
+                  <h4 className="font-display text-lg font-bold text-white">{wf.track.name}</h4>
+                </div>
+                <span className="font-mono-case text-xs text-[#9E9688]">{wf.track.description}</span>
+              </div>
+
+              {/* Horizontal Flow on Desktop, Stacked Flow on Mobile */}
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch lg:overflow-x-auto lg:pb-2">
+                {wf.nodes.map((node: any) => (
+                  <React.Fragment key={node.clue_id}>
+                    <div className="flex min-w-[210px] flex-1 flex-col justify-between rounded-xl border border-white/10 bg-black/40 p-3.5">
+                      <div>
+                        <div className="flex items-center justify-between font-mono-case text-[10px]">
+                          <span className="font-bold text-[#D4A359]">STEP #{node.order_index}</span>
+                          <span className="uppercase text-white/40">{node.minigame_type}</span>
+                        </div>
+                        <div className="mt-1 text-sm font-bold text-[#F4EFE4]">{node.title}</div>
+                        <div className="mt-0.5 text-[11px] text-[#9E9688]">{node.location_hint}</div>
+                      </div>
+
+                      <div className="mt-3 space-y-1.5 border-t border-white/10 pt-2.5">
+                        {node.teams.length === 0 ? (
+                          <div className="font-mono-case text-[10px] text-white/25">No squads here</div>
+                        ) : (
+                          node.teams.map((tm: any) => {
+                            const statusCls = tm.is_eliminated
+                              ? "border-[#C81D25]/60 bg-[#C81D25]/20 text-[#FF8A8E]"
+                              : tm.status === "pending_review"
+                                ? "border-amber-500/60 bg-amber-500/20 text-amber-200"
+                                : tm.status === "awaiting_photo"
+                                  ? "border-[#D4A359]/60 bg-[#D4A359]/15 text-[#F4D08C]"
+                                  : tm.status === "rejected"
+                                    ? "border-rose-500 bg-rose-500/20 text-rose-200"
+                                    : "border-sky-500/40 bg-sky-500/15 text-sky-200";
+                            return (
+                              <div
+                                key={tm.id}
+                                className={`flex items-center justify-between rounded-lg border px-2.5 py-1.5 text-xs ${statusCls}`}
+                              >
+                                <span className="truncate font-semibold">{tm.team_name}</span>
+                                <span className="ml-2 shrink-0 font-mono-case text-[10px]">
+                                  {tm.total_points}p
+                                </span>
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-center text-[#D4A359]/50">
+                      <ArrowDown className="h-4 w-4 lg:hidden" />
+                      <ArrowRight className="hidden h-4 w-4 lg:block" />
+                    </div>
+                  </React.Fragment>
+                ))}
+
+                {/* Final Accusation / Solved Node */}
+                <div className="dossier-card-crimson flex min-w-[210px] flex-1 flex-col justify-between rounded-xl p-3.5">
+                  <div>
+                    <div className="font-mono-case text-[10px] font-bold text-[#D4A359]">FINALE</div>
+                    <div className="mt-1 text-sm font-bold text-white">Final Accusation</div>
+                  </div>
+                  <div className="mt-3 space-y-1.5 border-t border-white/10 pt-2.5">
+                    {wf.final_stage_teams.map((tm: any) => (
+                      <div
+                        key={tm.id}
+                        className="flex items-center justify-between rounded-lg border border-[#D4A359]/50 bg-[#D4A359]/15 px-2.5 py-1.5 text-xs text-[#F4EFE4]"
+                      >
+                        <span className="truncate font-semibold">{tm.team_name}</span>
+                        <span className="font-mono-case text-[10px]">Deducing</span>
+                      </div>
+                    ))}
+                    {wf.solved_teams.map((tm: any) => (
+                      <div
+                        key={tm.id}
+                        className="flex items-center justify-between rounded-lg border border-emerald-500/50 bg-emerald-500/20 px-2.5 py-1.5 text-xs text-emerald-200"
+                      >
+                        <span className="truncate font-semibold">{tm.team_name}</span>
+                        <span className="font-mono-case text-[10px] font-bold">SOLVED</span>
+                      </div>
+                    ))}
+                    {wf.final_stage_teams.length === 0 && wf.solved_teams.length === 0 && (
+                      <div className="font-mono-case text-[10px] text-white/30">Awaiting finalists</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* TAB 1: PHOTO REVIEW QUEUE */}
       {tab === "reviews" && (
@@ -756,6 +900,59 @@ export const AdminDashboard: React.FC = () => {
 
                 {mgType === "trivia" && (
                   <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs text-[#C8C0B0]">
+                        Write custom questions below or pick directly from the database:
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowTriviaBank((v) => !v)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4A359]/50 bg-[#D4A359]/15 px-3 py-1.5 font-mono-case text-[11px] font-bold text-[#F4EFE4] hover:bg-[#D4A359]/25"
+                      >
+                        <Database className="h-3.5 w-3.5" />
+                        {showTriviaBank ? "Hide Question Bank" : `Pick from Trivia Bank (${triviaBank.length})`}
+                      </button>
+                    </div>
+
+                    {showTriviaBank && (
+                      <div className="max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-white/15 bg-black/60 p-3">
+                        {triviaBank.map((bq) => (
+                          <div
+                            key={bq.id}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <span className="mr-2 font-mono-case text-[10px] text-[#D4A359]">
+                                [{bq.category}]
+                              </span>
+                              <span className="text-[#F4EFE4]">{bq.question}</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTriviaQuestions((prev) => {
+                                  const cleaned = prev.filter((x) => x.question.trim() !== "");
+                                  return [
+                                    ...cleaned,
+                                    {
+                                      id: `q${cleaned.length + 1}`,
+                                      question: bq.question,
+                                      options: [...bq.options],
+                                      correct_index: bq.correct_index,
+                                    },
+                                  ];
+                                });
+                                notify(`Added "${bq.question.slice(0, 32)}..." from bank!`);
+                              }}
+                              className="shrink-0 rounded bg-[#C81D25] px-2.5 py-1 font-mono-case text-[10px] font-bold uppercase text-white hover:bg-[#A4161A]"
+                            >
+                              + Use
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
                     {triviaQuestions.map((q, qi) => (
                       <div key={q.id} className="space-y-2 rounded-lg border border-white/10 p-3">
                         <input
@@ -829,12 +1026,65 @@ export const AdminDashboard: React.FC = () => {
 
                 {mgType === "photo_match" && (
                   <div className="space-y-3">
-                    <input
-                      value={photoPromptMg}
-                      onChange={(e) => setPhotoPromptMg(e.target.value)}
-                      placeholder="Prompt for personality selection"
-                      className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
-                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <input
+                        value={photoPromptMg}
+                        onChange={(e) => setPhotoPromptMg(e.target.value)}
+                        placeholder="Prompt for personality selection"
+                        className="flex-1 rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowFacesBank((v) => !v)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4A359]/50 bg-[#D4A359]/15 px-3 py-2 font-mono-case text-[11px] font-bold text-[#F4EFE4] hover:bg-[#D4A359]/25"
+                      >
+                        <Database className="h-3.5 w-3.5" />
+                        {showFacesBank
+                          ? "Hide Faces Bank"
+                          : `Pick from Famous Faces (${personalitiesBank.length})`}
+                      </button>
+                    </div>
+
+                    {showFacesBank && (
+                      <div className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto rounded-xl border border-white/15 bg-black/60 p-3 sm:grid-cols-4">
+                        {personalitiesBank.map((fp) => (
+                          <button
+                            key={fp.id}
+                            type="button"
+                            onClick={() => {
+                              setPhotoItems((prev) => {
+                                const cleaned = prev.filter((x) => x.name.trim() !== "");
+                                return [
+                                  ...cleaned,
+                                  {
+                                    id: `p${cleaned.length + 1}`,
+                                    name: fp.name,
+                                    image_url: fp.image_url,
+                                    is_correct: false,
+                                  },
+                                ];
+                              });
+                              notify(`Added ${fp.name} from Famous Faces bank!`);
+                            }}
+                            className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] p-2 text-left transition hover:border-[#D4A359]"
+                          >
+                            <img
+                              src={fp.image_url}
+                              alt={fp.name}
+                              loading="lazy"
+                              className="h-9 w-9 shrink-0 rounded object-cover"
+                            />
+                            <div className="min-w-0">
+                              <div className="truncate text-xs font-semibold text-white">{fp.name}</div>
+                              <div className="truncate font-mono-case text-[10px] text-[#D4A359]">
+                                + {fp.category}
+                              </div>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
                     {photoItems.map((it, idx) => (
                       <div key={it.id} className="grid items-center gap-2 sm:grid-cols-4">
                         <input

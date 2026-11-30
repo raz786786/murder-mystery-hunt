@@ -1,5 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.database import get_repo
@@ -7,8 +8,10 @@ from app.routers import admin_router, auth_router, game_router
 
 app = FastAPI(
     title="Murder Mystery Society Hunt API",
-    version="1.0.0",
+    version="1.1.0",
     description="FastAPI backend for Vercel + Supabase",
+    docs_url=None if settings.use_supabase else "/docs",
+    redoc_url=None if settings.use_supabase else "/redoc",
 )
 
 allow_all = "*" in settings.ALLOWED_ORIGINS
@@ -18,9 +21,28 @@ app.add_middleware(
     allow_origins=["*"] if allow_all else normalized_origins,
     allow_origin_regex=None if allow_all else r"^https://murder-mystery-hunt.*\.vercel\.app$",
     allow_credentials=not allow_all,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
 )
+
+
+@app.middleware("http")
+async def security_headers_and_csrf_middleware(request: Request, call_next):
+    # CSRF defense-in-depth: browser state-changing requests with Origin must include custom header
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and request.headers.get("origin"):
+        if request.headers.get("x-requested-with") != "XMLHttpRequest":
+            return JSONResponse(
+                status_code=403,
+                content={"detail": "CSRF check failed: missing X-Requested-With header."},
+            )
+
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(self), microphone=(), geolocation=()"
+    response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains; preload"
+    return response
 
 app.include_router(auth_router.router)
 app.include_router(game_router.router)

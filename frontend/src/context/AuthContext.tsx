@@ -17,7 +17,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
 
   const refreshUser = async () => {
-    const token = localStorage.getItem("mm_token");
+    // Clear any legacy localStorage token for security hygiene
+    localStorage.removeItem("mm_token");
+    const token = sessionStorage.getItem("mm_token");
     if (!token) {
       setUser(null);
       setLoading(false);
@@ -27,7 +29,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const me = await api.getMe();
       setUser(me);
     } catch {
-      localStorage.removeItem("mm_token");
+      sessionStorage.removeItem("mm_token");
       setUser(null);
     } finally {
       setLoading(false);
@@ -39,12 +41,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const setSession = (token: string, u: User) => {
-    localStorage.setItem("mm_token", token);
+    localStorage.removeItem("mm_token");
+    sessionStorage.setItem("mm_token", token);
     setUser(u);
   };
 
   const logout = () => {
     localStorage.removeItem("mm_token");
+    sessionStorage.removeItem("mm_token");
     setUser(null);
   };
 

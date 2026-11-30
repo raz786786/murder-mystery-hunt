@@ -1,9 +1,12 @@
+import hmac
 from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.auth import create_access_token, get_current_user_payload, hash_password, verify_password
+from app.config import settings
 from app.database import get_repo, utc_now_iso
 from app.schemas import AuthResponse, LoginRequest, TeamRegisterRequest
+from app.security import rate_limit
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -37,15 +40,21 @@ def get_event_info():
         "event_title": cfg["event_title"],
         "event_subtitle": cfg["event_subtitle"],
         "is_active": cfg["is_active"],
+        "admin_mfa_enabled": bool(settings.ADMIN_MFA_CODE),
     }
 
 
-@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=AuthResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("register", max_requests=12, window_seconds=60))],
+)
 def register_team(req: TeamRegisterRequest):
     repo = get_repo()
     cfg = repo.get_event_settings()
 
-    if req.join_code.strip().upper() != str(cfg["join_code"]).strip().upper():
+    if not hmac.compare_digest(req.join_code.strip().upper(), str(cfg["join_code"]).strip().upper()):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid Event Join Code. Check with the society organizers.",
@@ -79,7 +88,11 @@ def register_team(req: TeamRegisterRequest):
     return AuthResponse(access_token=token, user=_public_user(user, repo))
 
 
-@router.post("/login", response_model=AuthResponse)
+@router.post(
+    "/login",
+    response_model=AuthResponse,
+    dependencies=[Depends(rate_limit("login", max_requests=20, window_seconds=60))],
+)
 def login(req: LoginRequest):
     repo = get_repo()
     user = repo.get_user_by_username(req.username)
@@ -88,6 +101,14 @@ def login(req: LoginRequest):
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid username or password.",
         )
+
+    # Optional Admin MFA (2nd factor) when ADMIN_MFA_CODE is set in environment
+    if user["role"] == "admin" and settings.ADMIN_MFA_CODE:
+        if not req.mfa_code or not hmac.compare_digest(req.mfa_code.strip(), settings.ADMIN_MFA_CODE):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Admin MFA code required or invalid.",
+            )
 
     # Ensure a team always has a track and Clue #1 unlocked
     if user["role"] == "team":

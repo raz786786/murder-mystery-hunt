@@ -48,7 +48,65 @@ export const LeaderboardPage: React.FC = () => {
             No detective squads have registered yet.
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+            {/* Mobile Card Layout (< sm) */}
+            <div className="divide-y divide-white/10 sm:hidden">
+              {rows.map((r) => (
+                <div
+                  key={r.team_id}
+                  className={`space-y-2 p-4 ${r.is_eliminated ? "bg-[#C81D25]/10 opacity-75" : ""}`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono-case text-sm font-bold text-[#D4A359]">
+                        #{r.rank}
+                      </span>
+                      <span className="font-semibold text-[#F4EFE4]">{r.team_name}</span>
+                    </div>
+                    <span className="inline-flex items-center gap-1 font-mono-case text-sm font-bold text-white">
+                      <Award className="h-3.5 w-3.5 text-[#D4A359]" />
+                      {r.total_points}
+                    </span>
+                  </div>
+                  {r.members && <div className="text-xs text-[#9E9688]">{r.members}</div>}
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {r.track_name && (
+                        <span
+                          className="rounded-full border px-2 py-0.5 font-mono-case text-[10px]"
+                          style={{
+                            borderColor: `${r.track_color || "#D4A359"}66`,
+                            backgroundColor: `${r.track_color || "#D4A359"}1A`,
+                            color: "#E8DFCA",
+                          }}
+                        >
+                          {r.track_name}
+                        </span>
+                      )}
+                      <span className="font-mono-case text-[11px] text-[#B8B0A0]">
+                        {r.completed_clues}/{r.total_clues} clues
+                      </span>
+                    </div>
+                    {r.is_eliminated ? (
+                      <span className="stamp-badge rounded border border-[#C81D25]/60 bg-[#C81D25]/20 px-2 py-0.5 text-[10px] font-bold text-[#FF7A7F]">
+                        Eliminated
+                      </span>
+                    ) : r.solved_final ? (
+                      <span className="stamp-badge rounded border border-emerald-500/50 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                        Case Solved
+                      </span>
+                    ) : (
+                      <span className="stamp-badge rounded border border-[#D4A359]/40 bg-[#D4A359]/10 px-2 py-0.5 text-[10px] text-[#E8C688]">
+                        Investigating
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop / Tablet Table (sm+) */}
+            <div className="hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-white/10 bg-black/40 font-mono-case text-[11px] uppercase tracking-wider text-[#D4A359]">
                 <tr>
@@ -121,6 +179,7 @@ export const LeaderboardPage: React.FC = () => {
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
     </div>
