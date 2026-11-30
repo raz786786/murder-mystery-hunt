@@ -1,0 +1,365 @@
+from typing import Any
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+
+from app.auth import get_current_user_payload, require_team
+from app.database import get_repo, utc_now_iso
+from app.schemas import FinalAccusationRequest, MinigameSubmitRequest
+from app.scoring import calculate_time_based_points, evaluate_minigame, sanitize_minigame_for_team
+
+router = APIRouter(prefix="/api/game", tags=["game"])
+
+MAX_IMAGE_BYTES = 8 * 1024 * 1024  # 8 MB
+
+
+def _ensure_active_team(repo, team_id: str) -> dict[str, Any]:
+    team = repo.get_user_by_id(team_id)
+    if not team:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Team not found.")
+    if team.get("is_eliminated"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Your team has been eliminated from the investigation.",
+        )
+    cfg = repo.get_event_settings()
+    if not cfg.get("is_active", True):
+        raise HTTPException(
+            status_code=status.HTTP_423_LOCKED,
+            detail="The investigation is currently paused by the organizers.",
+        )
+    return team
+
+
+def _unlock_next_clue_if_any(repo, team_id: str, completed_clue_id: str) -> str | None:
+    clues = repo.list_clues()
+    for idx, c in enumerate(clues):
+        if c["id"] == completed_clue_id and idx + 1 < len(clues):
+            next_clue = clues[idx + 1]
+            if not repo.get_progress(team_id, next_clue["id"]):
+                repo.upsert_progress(team_id, next_clue["id"], {"unlocked_at": utc_now_iso()})
+            return next_clue["id"]
+    return None
+
+
+@router.get("/caseboard")
+def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
+    repo = get_repo()
+    team_id = payload["sub"]
+    team = repo.get_user_by_id(team_id)
+    if not team:
+        raise HTTPException(status_code=404, detail="Team not found.")
+
+    cfg = repo.get_event_settings()
+    clues = repo.list_clues()
+
+    # Ensure first clue is unlocked if clues exist
+    if clues and not repo.get_progress(team_id, clues[0]["id"]):
+        repo.upsert_progress(team_id, clues[0]["id"], {"unlocked_at": utc_now_iso()})
+
+    progress_list = repo.get_team_progress_list(team_id)
+    progress_by_clue = {p["clue_id"]: p for p in progress_list}
+
+    case_files = []
+    completed_count = 0
+
+    for clue in clues:
+        prog = progress_by_clue.get(clue["id"])
+        latest_photo = repo.get_latest_photo_submission(team_id, clue["id"])
+
+        if not prog:
+            clue_status = "locked"
+        elif prog.get("completed_at"):
+            clue_status = "completed"
+            completed_count += 1
+        elif prog.get("minigame_solved_at"):
+            if clue.get("requires_photo_proof", True):
+                if latest_photo and latest_photo["status"] == "pending":
+                    clue_status = "pending_review"
+                elif latest_photo and latest_photo["status"] == "rejected":
+                    clue_status = "rejected"
+                else:
+                    clue_status = "awaiting_photo"
+            else:
+                clue_status = "completed"
+                completed_count += 1
+        else:
+            clue_status = "active"
+
+        is_unlocked = clue_status != "locked"
+        is_minigame_solved = bool(prog and prog.get("minigame_solved_at"))
+
+        case_files.append(
+            {
+                "id": clue["id"],
+                "order_index": clue["order_index"],
+                "code_name": clue["code_name"],
+                "title": clue["title"] if is_unlocked else "CLASSIFIED CASE FILE",
+                "status": clue_status,
+                "briefing_text": clue["briefing_text"] if is_unlocked else "Solve the preceding case file to unseal this dossier.",
+                "revealed_clue_text": clue["revealed_clue_text"] if is_minigame_solved else None,
+                "location_hint": clue["location_hint"] if is_minigame_solved else None,
+                "faculty_contact_hint": clue.get("faculty_contact_hint", "") if is_unlocked else "",
+                "requires_photo_proof": clue.get("requires_photo_proof", True),
+                "photo_prompt": clue.get("photo_prompt", ""),
+                "base_points": clue["base_points"],
+                "min_points": clue["min_points"],
+                "decay_per_min": clue["decay_per_min"],
+                "unlocked_at": prog["unlocked_at"] if prog else None,
+                "minigame_solved_at": prog["minigame_solved_at"] if prog else None,
+                "completed_at": prog["completed_at"] if prog else None,
+                "points_awarded": prog["points_awarded"] if prog else 0,
+                "minigame": sanitize_minigame_for_team(clue["minigame"]) if (is_unlocked and clue.get("minigame")) else None,
+                "latest_photo": latest_photo if is_unlocked else None,
+            }
+        )
+
+    accusations = repo.get_team_accusations(team_id)
+    has_solved_final = any(a.get("is_correct") for a in accusations)
+    final_unlocked = len(clues) > 0 and completed_count == len(clues)
+
+    return {
+        "event": {
+            "event_title": cfg["event_title"],
+            "event_subtitle": cfg["event_subtitle"],
+            "is_active": cfg["is_active"],
+            "final_bonus_points": cfg["final_bonus_points"],
+        },
+        "team": {
+            "id": team["id"],
+            "username": team["username"],
+            "team_name": team["team_name"],
+            "members": team.get("members", ""),
+            "total_points": team["total_points"],
+            "is_eliminated": team["is_eliminated"],
+        },
+        "clues": case_files,
+        "completed_count": completed_count,
+        "total_clues": len(clues),
+        "final_unlocked": final_unlocked,
+        "has_solved_final": has_solved_final,
+        "accusations": accusations,
+    }
+
+
+@router.post("/clues/{clue_id}/submit-minigame")
+def submit_minigame(
+    clue_id: str,
+    req: MinigameSubmitRequest,
+    payload: dict[str, Any] = Depends(require_team),
+):
+    repo = get_repo()
+    team_id = payload["sub"]
+    team = _ensure_active_team(repo, team_id)
+
+    clue = repo.get_clue(clue_id)
+    if not clue:
+        raise HTTPException(status_code=404, detail="Clue not found.")
+
+    prog = repo.get_progress(team_id, clue_id)
+    if not prog:
+        raise HTTPException(status_code=403, detail="This clue is still locked.")
+
+    if prog.get("minigame_solved_at"):
+        return {
+            "passed": True,
+            "message": "Minigame already solved for this clue.",
+            "revealed_clue_text": clue["revealed_clue_text"],
+            "location_hint": clue["location_hint"],
+            "points_awarded": prog.get("points_awarded", 0),
+        }
+
+    mg = clue.get("minigame")
+    if not mg:
+        raise HTTPException(status_code=400, detail="No minigame configured for this clue.")
+
+    passed, message, details = evaluate_minigame(mg["type"], mg["config"], req.model_dump())
+    if not passed:
+        return {"passed": False, "message": message, "details": details}
+
+    now_iso = utc_now_iso()
+    updates: dict[str, Any] = {"minigame_solved_at": now_iso}
+    points_awarded = 0
+    next_clue_id = None
+
+    # If no photo proof is required, award speed points and unlock next clue right away
+    if not clue.get("requires_photo_proof", True):
+        points_awarded, _ = calculate_time_based_points(
+            unlocked_at=prog["unlocked_at"],
+            completed_at=now_iso,
+            base_points=clue["base_points"],
+            min_points=clue["min_points"],
+            decay_per_min=clue["decay_per_min"],
+        )
+        updates["completed_at"] = now_iso
+        updates["points_awarded"] = points_awarded
+        repo.update_user(
+            team_id,
+            {
+                "total_points": team["total_points"] + points_awarded,
+                "last_scored_at": now_iso,
+            },
+        )
+        next_clue_id = _unlock_next_clue_if_any(repo, team_id, clue_id)
+
+    repo.upsert_progress(team_id, clue_id, updates)
+
+    return {
+        "passed": True,
+        "message": message,
+        "details": details,
+        "revealed_clue_text": clue["revealed_clue_text"],
+        "location_hint": clue["location_hint"],
+        "requires_photo_proof": clue.get("requires_photo_proof", True),
+        "points_awarded": points_awarded,
+        "next_clue_id": next_clue_id,
+    }
+
+
+@router.post("/clues/{clue_id}/upload-photo")
+async def upload_photo_proof(
+    clue_id: str,
+    file: UploadFile = File(...),
+    caption: str = Form(default=""),
+    payload: dict[str, Any] = Depends(require_team),
+):
+    repo = get_repo()
+    team_id = payload["sub"]
+    _ensure_active_team(repo, team_id)
+
+    clue = repo.get_clue(clue_id)
+    if not clue:
+        raise HTTPException(status_code=404, detail="Clue not found.")
+
+    prog = repo.get_progress(team_id, clue_id)
+    if not prog or not prog.get("minigame_solved_at"):
+        raise HTTPException(status_code=400, detail="Solve the clue's minigame before uploading photo proof.")
+
+    if prog.get("completed_at"):
+        raise HTTPException(status_code=400, detail="This clue is already verified and completed.")
+
+    latest = repo.get_latest_photo_submission(team_id, clue_id)
+    if latest and latest["status"] == "pending":
+        raise HTTPException(
+            status_code=409,
+            detail="You already have a photo pending admin review for this clue.",
+        )
+
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(content) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image exceeds 8MB limit. Please compress or retake.")
+
+    content_type = file.content_type or "image/jpeg"
+    if not content_type.startswith("image/"):
+        raise HTTPException(status_code=400, detail="Only image files (JPG, PNG, WEBP) are accepted.")
+
+    image_url = repo.upload_image("clue-proofs", file.filename or "proof.jpg", content, content_type)
+    submission = repo.create_photo_submission(
+        {
+            "team_id": team_id,
+            "clue_id": clue_id,
+            "image_url": image_url,
+            "caption": caption.strip(),
+        }
+    )
+
+    return {
+        "message": "Evidence photo transmitted! Awaiting manual verification by an Admin.",
+        "submission": submission,
+    }
+
+
+@router.post("/final-accusation")
+def submit_final_accusation(
+    req: FinalAccusationRequest,
+    payload: dict[str, Any] = Depends(require_team),
+):
+    repo = get_repo()
+    team_id = payload["sub"]
+    team = _ensure_active_team(repo, team_id)
+
+    clues = repo.list_clues()
+    progress_list = repo.get_team_progress_list(team_id)
+    completed_ids = {p["clue_id"] for p in progress_list if p.get("completed_at")}
+    if not clues or len(completed_ids) < len(clues):
+        raise HTTPException(
+            status_code=403,
+            detail="You must complete and verify all case files before making the Final Accusation.",
+        )
+
+    existing = repo.get_team_accusations(team_id)
+    if any(a.get("is_correct") for a in existing):
+        raise HTTPException(status_code=400, detail="Your team has already cracked the case!")
+
+    cfg = repo.get_event_settings()
+    suspect_ok = req.suspect.strip().lower() == str(cfg["final_suspect"]).strip().lower()
+    weapon_ok = req.weapon.strip().lower() == str(cfg["final_weapon"]).strip().lower()
+    location_ok = req.location.strip().lower() == str(cfg["final_location"]).strip().lower()
+    expected_code = str(cfg.get("final_secret_code", "")).strip().lower()
+    code_ok = (not expected_code) or (req.secret_code.strip().lower() == expected_code)
+
+    is_correct = suspect_ok and weapon_ok and location_ok and code_ok
+    points_awarded = int(cfg.get("final_bonus_points", 1000)) if is_correct else 0
+
+    record = repo.create_final_accusation(
+        {
+            "team_id": team_id,
+            "suspect": req.suspect.strip(),
+            "weapon": req.weapon.strip(),
+            "location": req.location.strip(),
+            "secret_code": req.secret_code.strip(),
+            "is_correct": is_correct,
+            "points_awarded": points_awarded,
+        }
+    )
+
+    if is_correct:
+        repo.update_user(
+            team_id,
+            {
+                "total_points": team["total_points"] + points_awarded,
+                "last_scored_at": utc_now_iso(),
+            },
+        )
+
+    return {
+        "is_correct": is_correct,
+        "points_awarded": points_awarded,
+        "message": (
+            f"CASE SOLVED! You unmasked {cfg['final_suspect']} and earned +{points_awarded} bonus points!"
+            if is_correct
+            else "Your deduction doesn't match all the evidence. Review your unlocked case files and try again."
+        ),
+        "accusation": record,
+    }
+
+
+@router.get("/leaderboard")
+def get_leaderboard(_payload: dict[str, Any] = Depends(get_current_user_payload)):
+    repo = get_repo()
+    teams = repo.list_teams()
+    clues = repo.list_clues()
+    total_clues = len(clues)
+
+    rows = []
+    for idx, t in enumerate(teams, start=1):
+        prog = repo.get_team_progress_list(t["id"])
+        completed = sum(1 for p in prog if p.get("completed_at"))
+        accusations = repo.get_team_accusations(t["id"])
+        solved_final = any(a.get("is_correct") for a in accusations)
+        rows.append(
+            {
+                "rank": idx,
+                "team_id": t["id"],
+                "team_name": t["team_name"] or t["username"],
+                "username": t["username"],
+                "members": t.get("members", ""),
+                "total_points": t["total_points"],
+                "completed_clues": completed,
+                "total_clues": total_clues,
+                "solved_final": solved_final,
+                "is_eliminated": t["is_eliminated"],
+                "last_scored_at": t.get("last_scored_at"),
+            }
+        )
+    return {"leaderboard": rows}

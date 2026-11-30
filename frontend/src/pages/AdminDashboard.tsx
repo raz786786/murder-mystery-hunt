@@ -1,0 +1,934 @@
+import React, { useEffect, useState } from "react";
+import {
+  Ban,
+  Camera,
+  CheckCircle2,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Save,
+  Settings,
+  Trash2,
+  Upload,
+  Users,
+  XCircle,
+  FilePlus2,
+} from "lucide-react";
+import { api } from "../api/client";
+import type { EventSettings, MinigameType, PhotoSubmission } from "../types";
+import { compressImage } from "../utils/compressImage";
+
+type AdminTab = "reviews" | "clues" | "teams" | "settings";
+
+export const AdminDashboard: React.FC = () => {
+  const [tab, setTab] = useState<AdminTab>("reviews");
+  const [overview, setOverview] = useState<any>(null);
+  const [submissions, setSubmissions] = useState<PhotoSubmission[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string>("pending");
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [clues, setClues] = useState<any[]>([]);
+  const [teams, setTeams] = useState<any[]>([]);
+  const [accusations, setAccusations] = useState<any[]>([]);
+  const [settingsForm, setSettingsForm] = useState<EventSettings | null>(null);
+  const [bannerMsg, setBannerMsg] = useState<string>("");
+
+  // New Clue Form State
+  const [showCreate, setShowCreate] = useState(false);
+  const [orderIndex, setOrderIndex] = useState(5);
+  const [codeName, setCodeName] = useState("CASE FILE #05");
+  const [title, setTitle] = useState("");
+  const [briefingText, setBriefingText] = useState("");
+  const [revealedText, setRevealedText] = useState("");
+  const [locationHint, setLocationHint] = useState("");
+  const [facultyHint, setFacultyHint] = useState("");
+  const [requiresPhoto, setRequiresPhoto] = useState(true);
+  const [photoPrompt, setPhotoPrompt] = useState("Upload a team selfie with the physical clue or witness.");
+  const [basePoints, setBasePoints] = useState(500);
+  const [minPoints, setMinPoints] = useState(100);
+  const [decayPerMin, setDecayPerMin] = useState(5);
+  const [mgType, setMgType] = useState<MinigameType>("pin_code");
+  const [mgTitle, setMgTitle] = useState("");
+  const [mgInstructions, setMgInstructions] = useState("");
+  // PIN config
+  const [secretPin, setSecretPin] = useState("");
+  const [pinHint, setPinHint] = useState("");
+  // Trivia config
+  const [triviaQuestions, setTriviaQuestions] = useState([
+    { id: "q1", question: "", options: ["", "", "", ""], correct_index: 0 },
+  ]);
+  // Photo Match config
+  const [photoPromptMg, setPhotoPromptMg] = useState("Select the matching famous personalities:");
+  const [photoItems, setPhotoItems] = useState([
+    { id: "p1", name: "", image_url: "", is_correct: true },
+    { id: "p2", name: "", image_url: "", is_correct: false },
+  ]);
+
+  const loadAll = async () => {
+    const [ov, subs, cl, tm, acc] = await Promise.all([
+      api.adminOverview(),
+      api.adminSubmissions(statusFilter === "all" ? undefined : statusFilter),
+      api.adminListClues(),
+      api.adminListTeams(),
+      api.adminListAccusations(),
+    ]);
+    setOverview(ov);
+    setSettingsForm(ov.settings);
+    setSubmissions(subs.submissions);
+    setClues(cl.clues);
+    setTeams(tm.teams);
+    setAccusations(acc.accusations);
+    setOrderIndex((cl.clues?.length || 0) + 1);
+    setCodeName(`CASE FILE #0${(cl.clues?.length || 0) + 1}`);
+  };
+
+  useEffect(() => {
+    loadAll().catch(() => {});
+  }, [statusFilter]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      api
+        .adminSubmissions(statusFilter === "all" ? undefined : statusFilter)
+        .then((r) => setSubmissions(r.submissions))
+        .catch(() => {});
+      api.adminOverview().then(setOverview).catch(() => {});
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [statusFilter]);
+
+  const notify = (msg: string) => {
+    setBannerMsg(msg);
+    setTimeout(() => setBannerMsg(""), 4000);
+  };
+
+  const handleReview = async (id: string, decision: "approved" | "rejected") => {
+    try {
+      const res = await api.adminReviewSubmission(id, decision, notes[id] || "");
+      notify(
+        decision === "approved"
+          ? `Approved! Awarded +${res.points_awarded} pts & unlocked next clue.`
+          : "Photo rejected — team prompted to retake."
+      );
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const handleEliminate = async (teamId: string, eliminate: boolean) => {
+    try {
+      await api.adminEliminateTeam(teamId, eliminate);
+      notify(eliminate ? "Team eliminated from the competition." : "Team reinstated.");
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!settingsForm) return;
+    try {
+      await api.adminUpdateSettings(settingsForm);
+      notify("Event settings & join code updated!");
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const handleUploadPersonalityImage = async (idx: number, file: File) => {
+    try {
+      const optimized = await compressImage(file, 800, 0.8);
+      const res = await api.adminUploadAsset(optimized);
+      setPhotoItems((prev) => prev.map((it, i) => (i === idx ? { ...it, image_url: res.url } : it)));
+      notify("Personality photo uploaded!");
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const handleCreateClue = async (e: React.FormEvent) => {
+    e.preventDefault();
+    let config: any = {};
+    if (mgType === "pin_code") {
+      config = { prompt: "Enter Secret PIN / Code:", secret_pin: secretPin, hint: pinHint };
+    } else if (mgType === "trivia") {
+      config = { pass_score: triviaQuestions.length, questions: triviaQuestions };
+    } else if (mgType === "photo_match") {
+      config = { prompt: photoPromptMg, items: photoItems };
+    }
+
+    try {
+      await api.adminCreateClue({
+        order_index: Number(orderIndex),
+        code_name: codeName,
+        title,
+        briefing_text: briefingText,
+        revealed_clue_text: revealedText,
+        location_hint: locationHint,
+        faculty_contact_hint: facultyHint,
+        requires_photo_proof: requiresPhoto,
+        photo_prompt: photoPrompt,
+        base_points: Number(basePoints),
+        min_points: Number(minPoints),
+        decay_per_min: Number(decayPerMin),
+        minigame: {
+          type: mgType,
+          title: mgTitle || `${mgType.toUpperCase()} Challenge`,
+          instructions: mgInstructions || "Solve this challenge to unseal the clue.",
+          config,
+        },
+      });
+      notify("New clue & minigame created!");
+      setShowCreate(false);
+      setTitle("");
+      setBriefingText("");
+      setRevealedText("");
+      setLocationHint("");
+      setFacultyHint("");
+      setSecretPin("");
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const handleDeleteClue = async (clueId: string) => {
+    if (!confirm("Delete this clue and its minigame?")) return;
+    try {
+      await api.adminDeleteClue(clueId);
+      notify("Clue deleted.");
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top KPI Bar */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {[
+          { label: "Pending Photos", val: overview?.pending_reviews ?? 0, accent: "text-amber-400" },
+          { label: "Active Squads", val: overview?.active_teams ?? 0, accent: "text-emerald-400" },
+          { label: "Eliminated", val: overview?.eliminated_teams ?? 0, accent: "text-[#FF6B70]" },
+          { label: "Total Clues", val: overview?.total_clues ?? 0, accent: "text-[#D4A359]" },
+          { label: "Cases Solved", val: overview?.solved_cases ?? 0, accent: "text-white" },
+        ].map((k) => (
+          <div key={k.label} className="dossier-card rounded-xl p-4">
+            <div className="font-mono-case text-[10px] uppercase tracking-wider text-[#9E9688]">
+              {k.label}
+            </div>
+            <div className={`mt-1 font-mono-case text-2xl font-bold ${k.accent}`}>{k.val}</div>
+          </div>
+        ))}
+      </div>
+
+      {bannerMsg && (
+        <div className="rounded-xl border border-[#D4A359]/50 bg-[#D4A359]/15 px-4 py-3 text-xs font-medium text-[#F4EFE4]">
+          {bannerMsg}
+        </div>
+      )}
+
+      {/* Navigation Tabs */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3">
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: "reviews", label: "Photo Review Queue", icon: Camera, count: overview?.pending_reviews },
+            { id: "clues", label: "Clues & Minigames", icon: FilePlus2 },
+            { id: "teams", label: "Squads & Eliminations", icon: Users },
+            { id: "settings", label: "Event Settings", icon: Settings },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id as AdminTab)}
+                className={`inline-flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-semibold transition sm:text-sm ${
+                  tab === t.id
+                    ? "bg-[#C81D25] text-white"
+                    : "border border-white/10 bg-white/[0.03] text-[#C8C0B0] hover:text-white"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {t.label}
+                {t.count ? (
+                  <span className="rounded-full bg-amber-400 px-1.5 py-0.5 font-mono-case text-[10px] font-bold text-black">
+                    {t.count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          onClick={() => loadAll()}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs text-[#D4A359] hover:bg-white/10"
+        >
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+        </button>
+      </div>
+
+      {/* TAB 1: PHOTO REVIEW QUEUE */}
+      {tab === "reviews" && (
+        <div className="space-y-4">
+          <div className="flex gap-2">
+            {["pending", "approved", "rejected", "all"].map((st) => (
+              <button
+                key={st}
+                onClick={() => setStatusFilter(st)}
+                className={`rounded-lg px-3 py-1.5 font-mono-case text-xs uppercase ${
+                  statusFilter === st
+                    ? "border border-[#D4A359] bg-[#D4A359]/20 text-[#F4EFE4]"
+                    : "border border-white/10 text-[#9E9688] hover:text-white"
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+
+          {submissions.length === 0 ? (
+            <div className="dossier-card rounded-2xl p-10 text-center text-sm text-[#9E9688]">
+              No {statusFilter} photo submissions right now.
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              {submissions.map((sub) => (
+                <div key={sub.id} className="dossier-card overflow-hidden rounded-2xl">
+                  <div className="aspect-video w-full bg-black">
+                    <img
+                      src={sub.image_url}
+                      alt="Team proof"
+                      className="h-full w-full object-contain"
+                    />
+                  </div>
+                  <div className="space-y-3 p-5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <div className="font-mono-case text-[11px] font-bold text-[#D4A359]">
+                          {sub.clue_code_name} — {sub.clue_title}
+                        </div>
+                        <h4 className="font-display text-lg font-bold text-white">{sub.team_name}</h4>
+                        {sub.team_members && (
+                          <p className="text-xs text-[#9E9688]">Members: {sub.team_members}</p>
+                        )}
+                      </div>
+                      <span
+                        className={`stamp-badge rounded border px-2 py-0.5 text-[10px] font-bold ${
+                          sub.status === "approved"
+                            ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                            : sub.status === "rejected"
+                              ? "border-[#C81D25] bg-[#C81D25]/20 text-[#FF8A8E]"
+                              : "border-amber-500/60 bg-amber-500/20 text-amber-300"
+                        }`}
+                      >
+                        {sub.status}
+                      </span>
+                    </div>
+
+                    {sub.caption && (
+                      <p className="rounded-lg bg-black/40 p-2.5 text-xs italic text-[#D4C9B8]">
+                        "{sub.caption}"
+                      </p>
+                    )}
+
+                    {sub.status === "pending" ? (
+                      <div className="space-y-2.5 pt-1">
+                        <input
+                          type="text"
+                          value={notes[sub.id] || ""}
+                          onChange={(e) => setNotes((p) => ({ ...p, [sub.id]: e.target.value }))}
+                          placeholder="Optional note (e.g. reason if rejecting)"
+                          className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white placeholder:text-white/30"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            onClick={() => handleReview(sub.id, "approved")}
+                            className="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-500"
+                          >
+                            <CheckCircle2 className="h-4 w-4" /> Approve & Unlock
+                          </button>
+                          <button
+                            onClick={() => handleReview(sub.id, "rejected")}
+                            className="flex items-center justify-center gap-1.5 rounded-xl bg-[#C81D25] py-2.5 text-xs font-bold text-white transition hover:bg-[#A4161A]"
+                          >
+                            <XCircle className="h-4 w-4" /> Reject
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      sub.admin_note && (
+                        <div className="text-xs text-[#9E9688]">Admin Note: {sub.admin_note}</div>
+                      )
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: CLUES & MINIGAMES STUDIO */}
+      {tab === "clues" && (
+        <div className="space-y-5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display text-xl font-bold text-[#F4EFE4]">
+              Interconnected Case Files ({clues.length})
+            </h3>
+            <button
+              onClick={() => setShowCreate((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4A359] px-4 py-2 font-mono-case text-xs font-bold uppercase text-[#090A0F] hover:bg-[#E4B870]"
+            >
+              <Plus className="h-4 w-4" /> {showCreate ? "Close Builder" : "Add Clue & Minigame"}
+            </button>
+          </div>
+
+          {showCreate && (
+            <form onSubmit={handleCreateClue} className="dossier-card space-y-4 rounded-2xl p-6">
+              <h4 className="font-display text-lg font-bold text-[#D4A359]">New Case File Builder</h4>
+
+              <div className="grid gap-3 sm:grid-cols-3">
+                <input
+                  type="number"
+                  min={1}
+                  required
+                  value={orderIndex}
+                  onChange={(e) => setOrderIndex(Number(e.target.value))}
+                  placeholder="Order #"
+                  className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+                <input
+                  required
+                  value={codeName}
+                  onChange={(e) => setCodeName(e.target.value)}
+                  placeholder="Code Name (e.g. CASE FILE #05)"
+                  className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+                <input
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="Clue Title"
+                  className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <textarea
+                required
+                rows={2}
+                value={briefingText}
+                onChange={(e) => setBriefingText(e.target.value)}
+                placeholder="Story briefing shown BEFORE minigame is solved..."
+                className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+              />
+
+              <textarea
+                required
+                rows={2}
+                value={revealedText}
+                onChange={(e) => setRevealedText(e.target.value)}
+                placeholder="Clue text revealed AFTER minigame is solved..."
+                className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+              />
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input
+                  required
+                  value={locationHint}
+                  onChange={(e) => setLocationHint(e.target.value)}
+                  placeholder="Campus Location Hint"
+                  className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+                <input
+                  value={facultyHint}
+                  onChange={(e) => setFacultyHint(e.target.value)}
+                  placeholder="Optional Faculty / Organizer Witness Hint"
+                  className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-4">
+                <label className="flex items-center gap-2 text-xs text-[#E8DFCA]">
+                  <input
+                    type="checkbox"
+                    checked={requiresPhoto}
+                    onChange={(e) => setRequiresPhoto(e.target.checked)}
+                  />
+                  Require Photo Proof
+                </label>
+                <input
+                  type="number"
+                  value={basePoints}
+                  onChange={(e) => setBasePoints(Number(e.target.value))}
+                  placeholder="Base Points"
+                  className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+                <input
+                  type="number"
+                  value={minPoints}
+                  onChange={(e) => setMinPoints(Number(e.target.value))}
+                  placeholder="Min Points"
+                  className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+                <input
+                  type="number"
+                  value={decayPerMin}
+                  onChange={(e) => setDecayPerMin(Number(e.target.value))}
+                  placeholder="Decay / Min"
+                  className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+              </div>
+
+              {requiresPhoto && (
+                <input
+                  value={photoPrompt}
+                  onChange={(e) => setPhotoPrompt(e.target.value)}
+                  placeholder="Photo proof instructions for teams"
+                  className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+              )}
+
+              {/* Minigame Builder */}
+              <div className="space-y-3 rounded-xl border border-[#D4A359]/30 bg-black/35 p-4">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-mono-case text-xs font-bold uppercase text-[#D4A359]">
+                    Minigame Type:
+                  </span>
+                  {(["pin_code", "trivia", "photo_match"] as MinigameType[]).map((mt) => (
+                    <button
+                      key={mt}
+                      type="button"
+                      onClick={() => setMgType(mt)}
+                      className={`rounded-lg px-3 py-1 font-mono-case text-xs uppercase ${
+                        mgType === mt ? "bg-[#C81D25] text-white" : "bg-white/10 text-[#C8C0B0]"
+                      }`}
+                    >
+                      {mt.replace("_", " ")}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <input
+                    required
+                    value={mgTitle}
+                    onChange={(e) => setMgTitle(e.target.value)}
+                    placeholder="Minigame Title"
+                    className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                  />
+                  <input
+                    required
+                    value={mgInstructions}
+                    onChange={(e) => setMgInstructions(e.target.value)}
+                    placeholder="Instructions shown to team"
+                    className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                  />
+                </div>
+
+                {mgType === "pin_code" && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <input
+                      required
+                      value={secretPin}
+                      onChange={(e) => setSecretPin(e.target.value)}
+                      placeholder="Secret PIN / Code (e.g. 7391)"
+                      className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 font-mono-case text-xs text-white"
+                    />
+                    <input
+                      value={pinHint}
+                      onChange={(e) => setPinHint(e.target.value)}
+                      placeholder="Hint (e.g. Ask Faculty Witness in Room 204)"
+                      className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                    />
+                  </div>
+                )}
+
+                {mgType === "trivia" && (
+                  <div className="space-y-3">
+                    {triviaQuestions.map((q, qi) => (
+                      <div key={q.id} className="space-y-2 rounded-lg border border-white/10 p-3">
+                        <input
+                          required
+                          value={q.question}
+                          onChange={(e) =>
+                            setTriviaQuestions((prev) =>
+                              prev.map((x, i) => (i === qi ? { ...x, question: e.target.value } : x))
+                            )
+                          }
+                          placeholder={`Question ${qi + 1}`}
+                          className="w-full rounded border border-white/15 bg-black/50 px-2.5 py-1.5 text-xs text-white"
+                        />
+                        <div className="grid grid-cols-2 gap-2">
+                          {q.options.map((opt, oi) => (
+                            <div key={oi} className="flex items-center gap-1.5">
+                              <input
+                                type="radio"
+                                name={`correct-${qi}`}
+                                checked={q.correct_index === oi}
+                                onChange={() =>
+                                  setTriviaQuestions((prev) =>
+                                    prev.map((x, i) => (i === qi ? { ...x, correct_index: oi } : x))
+                                  )
+                                }
+                              />
+                              <input
+                                required
+                                value={opt}
+                                onChange={(e) =>
+                                  setTriviaQuestions((prev) =>
+                                    prev.map((x, i) =>
+                                      i === qi
+                                        ? {
+                                            ...x,
+                                            options: x.options.map((o, j) =>
+                                              j === oi ? e.target.value : o
+                                            ),
+                                          }
+                                        : x
+                                    )
+                                  )
+                                }
+                                placeholder={`Option ${oi + 1}`}
+                                className="w-full rounded border border-white/15 bg-black/50 px-2 py-1 text-xs text-white"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTriviaQuestions((p) => [
+                          ...p,
+                          {
+                            id: `q${p.length + 1}`,
+                            question: "",
+                            options: ["", "", "", ""],
+                            correct_index: 0,
+                          },
+                        ])
+                      }
+                      className="text-xs font-semibold text-[#D4A359] hover:underline"
+                    >
+                      + Add Another Question
+                    </button>
+                  </div>
+                )}
+
+                {mgType === "photo_match" && (
+                  <div className="space-y-3">
+                    <input
+                      value={photoPromptMg}
+                      onChange={(e) => setPhotoPromptMg(e.target.value)}
+                      placeholder="Prompt for personality selection"
+                      className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                    />
+                    {photoItems.map((it, idx) => (
+                      <div key={it.id} className="grid items-center gap-2 sm:grid-cols-4">
+                        <input
+                          required
+                          value={it.name}
+                          onChange={(e) =>
+                            setPhotoItems((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x))
+                            )
+                          }
+                          placeholder="Personality Name"
+                          className="rounded border border-white/15 bg-black/50 px-2.5 py-1.5 text-xs text-white"
+                        />
+                        <input
+                          required
+                          value={it.image_url}
+                          onChange={(e) =>
+                            setPhotoItems((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, image_url: e.target.value } : x))
+                            )
+                          }
+                          placeholder="Image URL or upload →"
+                          className="rounded border border-white/15 bg-black/50 px-2.5 py-1.5 text-xs text-white"
+                        />
+                        <label className="inline-flex cursor-pointer items-center justify-center gap-1 rounded border border-white/15 bg-white/5 px-2 py-1.5 text-xs text-[#D4A359] hover:bg-white/10">
+                          <Upload className="h-3.5 w-3.5" /> Upload
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) =>
+                              e.target.files?.[0] && handleUploadPersonalityImage(idx, e.target.files[0])
+                            }
+                          />
+                        </label>
+                        <label className="flex items-center gap-1.5 text-xs text-emerald-300">
+                          <input
+                            type="checkbox"
+                            checked={it.is_correct}
+                            onChange={(e) =>
+                              setPhotoItems((prev) =>
+                                prev.map((x, i) =>
+                                  i === idx ? { ...x, is_correct: e.target.checked } : x
+                                )
+                              )
+                            }
+                          />
+                          Correct Match
+                        </label>
+                      </div>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPhotoItems((p) => [
+                          ...p,
+                          { id: `p${p.length + 1}`, name: "", image_url: "", is_correct: false },
+                        ])
+                      }
+                      className="text-xs font-semibold text-[#D4A359] hover:underline"
+                    >
+                      + Add Personality Portrait
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-[#C81D25] py-3 font-mono-case text-sm font-bold uppercase text-white hover:bg-[#A4161A]"
+              >
+                Save Clue & Minigame
+              </button>
+            </form>
+          )}
+
+          {/* Existing Clues List */}
+          <div className="space-y-3">
+            {clues.map((c) => (
+              <div
+                key={c.id}
+                className="dossier-card flex flex-wrap items-center justify-between gap-4 rounded-xl p-4"
+              >
+                <div>
+                  <div className="flex items-center gap-2 font-mono-case text-xs">
+                    <span className="font-bold text-[#D4A359]">#{c.order_index}</span>
+                    <span className="text-[#E5383B]">{c.code_name}</span>
+                    <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] uppercase text-[#E8DFCA]">
+                      {c.minigame?.type || "none"}
+                    </span>
+                    {c.requires_photo_proof && (
+                      <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] text-amber-300">
+                        Photo Gate
+                      </span>
+                    )}
+                  </div>
+                  <h4 className="font-display mt-1 text-base font-bold text-white">{c.title}</h4>
+                  <p className="text-xs text-[#9E9688]">
+                    Location: {c.location_hint} • Base: {c.base_points} pts (min {c.min_points}, -{c.decay_per_min}/min)
+                    {c.minigame?.type === "pin_code" && ` • Secret PIN: ${c.minigame.config?.secret_pin}`}
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleDeleteClue(c.id)}
+                  className="rounded-lg border border-[#C81D25]/40 p-2 text-[#FF6B70] hover:bg-[#C81D25]/20"
+                  title="Delete Clue"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: SQUADS & ELIMINATIONS */}
+      {tab === "teams" && (
+        <div className="dossier-card overflow-hidden rounded-2xl">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-white/10 bg-black/40 font-mono-case text-[11px] uppercase text-[#D4A359]">
+                <tr>
+                  <th className="px-4 py-3">Rank</th>
+                  <th className="px-4 py-3">Squad</th>
+                  <th className="px-4 py-3">Progress</th>
+                  <th className="px-4 py-3">Points</th>
+                  <th className="px-4 py-3 text-right">Elimination Control</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/10">
+                {teams.map((t) => (
+                  <tr key={t.id} className={t.is_eliminated ? "bg-[#C81D25]/10" : ""}>
+                    <td className="px-4 py-3 font-mono-case text-xs font-bold text-[#D4A359]">
+                      #{t.rank}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-white">{t.team_name}</div>
+                      <div className="text-xs text-[#9E9688]">
+                        @{t.username} {t.members ? `• ${t.members}` : ""}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 font-mono-case text-xs text-[#D4C9B8]">
+                      {t.completed_clues} / {t.total_clues}
+                    </td>
+                    <td className="px-4 py-3 font-mono-case font-bold text-white">{t.total_points}</td>
+                    <td className="px-4 py-3 text-right">
+                      {t.is_eliminated ? (
+                        <button
+                          onClick={() => handleEliminate(t.id, false)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                        >
+                          <RotateCcw className="h-3.5 w-3.5" /> Reinstate
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleEliminate(t.id, true)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#C81D25]/60 bg-[#C81D25]/20 px-3 py-1.5 text-xs font-semibold text-[#FF8A8E] hover:bg-[#C81D25]/35"
+                        >
+                          <Ban className="h-3.5 w-3.5" /> Eliminate
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {teams.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="p-8 text-center text-xs text-[#9E9688]">
+                      No teams registered yet. Share your Event Join Code ({settingsForm?.join_code})!
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: EVENT SETTINGS & ACCUSATIONS */}
+      {tab === "settings" && settingsForm && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <form onSubmit={handleSaveSettings} className="dossier-card space-y-4 rounded-2xl p-6">
+            <h3 className="font-display text-lg font-bold text-[#F4EFE4]">
+              Competition Settings & Final Solution
+            </h3>
+
+            <div>
+              <label className="mb-1 block font-mono-case text-[11px] uppercase text-[#D4A359]">
+                Event Join Code (Teams enter this to register)
+              </label>
+              <input
+                value={settingsForm.join_code}
+                onChange={(e) => setSettingsForm({ ...settingsForm, join_code: e.target.value })}
+                className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 font-mono-case text-sm uppercase text-white"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block font-mono-case text-[11px] uppercase text-[#D4A359]">
+                Event Title
+              </label>
+              <input
+                value={settingsForm.event_title}
+                onChange={(e) => setSettingsForm({ ...settingsForm, event_title: e.target.value })}
+                className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <label className="flex items-center gap-2 text-xs text-[#F4EFE4]">
+              <input
+                type="checkbox"
+                checked={settingsForm.is_active}
+                onChange={(e) => setSettingsForm({ ...settingsForm, is_active: e.target.checked })}
+              />
+              Event Active (uncheck to pause all team submissions)
+            </label>
+
+            <div className="grid gap-3 border-t border-white/10 pt-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block font-mono-case text-[10px] uppercase text-[#D4A359]">
+                  Final Suspect
+                </label>
+                <input
+                  value={settingsForm.final_suspect}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, final_suspect: e.target.value })}
+                  className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-mono-case text-[10px] uppercase text-[#D4A359]">
+                  Final Weapon
+                </label>
+                <input
+                  value={settingsForm.final_weapon}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, final_weapon: e.target.value })}
+                  className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-mono-case text-[10px] uppercase text-[#D4A359]">
+                  Final Location
+                </label>
+                <input
+                  value={settingsForm.final_location}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, final_location: e.target.value })}
+                  className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-mono-case text-[10px] uppercase text-[#D4A359]">
+                  Master Seal Code
+                </label>
+                <input
+                  value={settingsForm.final_secret_code}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, final_secret_code: e.target.value })
+                  }
+                  className="w-full rounded-lg border border-white/15 bg-black/50 px-3 py-2 font-mono-case text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D4A359] py-2.5 font-mono-case text-xs font-bold uppercase text-[#090A0F] hover:bg-[#E4B870]"
+            >
+              <Save className="h-4 w-4" /> Save Settings
+            </button>
+          </form>
+
+          <div className="dossier-card rounded-2xl p-6">
+            <h3 className="font-display text-lg font-bold text-[#F4EFE4]">
+              Final Accusations Log ({accusations.length})
+            </h3>
+            <div className="mt-4 space-y-3">
+              {accusations.length === 0 ? (
+                <p className="text-xs text-[#9E9688]">No teams have submitted a final accusation yet.</p>
+              ) : (
+                accusations.map((a) => (
+                  <div
+                    key={a.id}
+                    className={`rounded-xl border p-3.5 text-xs ${
+                      a.is_correct
+                        ? "border-emerald-500/50 bg-emerald-500/10"
+                        : "border-white/10 bg-black/40"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-semibold">
+                      <span className="text-white">{a.team_name}</span>
+                      <span className={a.is_correct ? "text-emerald-300" : "text-[#FF8A8E]"}>
+                        {a.is_correct ? `SOLVED (+${a.points_awarded} pts)` : "INCORRECT"}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[#C8C0B0]">
+                      {a.suspect} • {a.weapon} • {a.location} ({a.secret_code})
+                    </p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

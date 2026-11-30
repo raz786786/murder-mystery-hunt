@@ -1,0 +1,121 @@
+const API_BASE = (import.meta.env.VITE_API_URL || "http://localhost:7860").replace(/\/+$/, "");
+
+function getToken(): string | null {
+  return localStorage.getItem("mm_token");
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = getToken();
+  const headers = new Headers(options.headers || {});
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  if (!(options.body instanceof FormData) && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || `Request failed (${res.status})`);
+  }
+  return data as T;
+}
+
+export const api = {
+  baseUrl: API_BASE,
+
+  // Auth
+  getEventInfo: () =>
+    request<{ event_title: string; event_subtitle: string; is_active: boolean }>("/api/auth/event-info"),
+
+  registerTeam: (body: {
+    username: string;
+    password: string;
+    team_name: string;
+    members: string;
+    join_code: string;
+  }) => request<{ access_token: string; user: any }>("/api/auth/register", { method: "POST", body: JSON.stringify(body) }),
+
+  login: (body: { username: string; password: string }) =>
+    request<{ access_token: string; user: any }>("/api/auth/login", { method: "POST", body: JSON.stringify(body) }),
+
+  getMe: () => request<any>("/api/auth/me"),
+
+  // Team Gameplay
+  getCaseboard: () => request<any>("/api/game/caseboard"),
+
+  submitMinigame: (
+    clueId: string,
+    payload: { answers?: Record<string, number>; selected_ids?: string[]; pin?: string }
+  ) =>
+    request<any>(`/api/game/clues/${clueId}/submit-minigame`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  uploadPhotoProof: (clueId: string, file: File, caption: string) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("caption", caption);
+    return request<any>(`/api/game/clues/${clueId}/upload-photo`, {
+      method: "POST",
+      body: fd,
+    });
+  },
+
+  submitFinalAccusation: (body: {
+    suspect: string;
+    weapon: string;
+    location: string;
+    secret_code: string;
+  }) =>
+    request<any>("/api/game/final-accusation", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  getLeaderboard: () => request<{ leaderboard: any[] }>("/api/game/leaderboard"),
+
+  // Admin
+  adminOverview: () => request<any>("/api/admin/overview"),
+
+  adminSubmissions: (status?: string) =>
+    request<{ submissions: any[] }>(`/api/admin/submissions${status ? `?status=${status}` : ""}`),
+
+  adminReviewSubmission: (submissionId: string, decision: "approved" | "rejected", admin_note: string) =>
+    request<any>(`/api/admin/submissions/${submissionId}/review`, {
+      method: "POST",
+      body: JSON.stringify({ decision, admin_note }),
+    }),
+
+  adminListClues: () => request<{ clues: any[] }>("/api/admin/clues"),
+
+  adminCreateClue: (payload: any) =>
+    request<{ clue: any }>("/api/admin/clues", { method: "POST", body: JSON.stringify(payload) }),
+
+  adminUpdateClue: (clueId: string, payload: any) =>
+    request<{ clue: any }>(`/api/admin/clues/${clueId}`, { method: "PUT", body: JSON.stringify(payload) }),
+
+  adminDeleteClue: (clueId: string) =>
+    request<{ deleted: boolean }>(`/api/admin/clues/${clueId}`, { method: "DELETE" }),
+
+  adminUploadAsset: (file: File) => {
+    const fd = new FormData();
+    fd.append("file", file);
+    return request<{ url: string }>("/api/admin/upload-asset", { method: "POST", body: fd });
+  },
+
+  adminListTeams: () => request<{ teams: any[] }>("/api/admin/teams"),
+
+  adminEliminateTeam: (teamId: string, is_eliminated: boolean) =>
+    request<{ team: any }>(`/api/admin/teams/${teamId}/eliminate`, {
+      method: "PATCH",
+      body: JSON.stringify({ is_eliminated }),
+    }),
+
+  adminUpdateSettings: (payload: any) =>
+    request<{ settings: any }>("/api/admin/settings", { method: "PATCH", body: JSON.stringify(payload) }),
+
+  adminListAccusations: () => request<{ accusations: any[] }>("/api/admin/accusations"),
+};

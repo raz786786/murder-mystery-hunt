@@ -1,0 +1,97 @@
+from typing import Any, Literal
+from pydantic import BaseModel, Field
+
+
+# ---------- Auth ----------
+class TeamRegisterRequest(BaseModel):
+    username: str = Field(..., min_length=3, max_length=40)
+    password: str = Field(..., min_length=4, max_length=100)
+    team_name: str = Field(..., min_length=2, max_length=60)
+    members: str = Field(default="", max_length=300)
+    join_code: str = Field(..., min_length=2, max_length=40)
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class AuthResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    user: dict[str, Any]
+
+
+# ---------- Gameplay ----------
+class MinigameSubmitRequest(BaseModel):
+    answers: dict[str, int] = Field(default_factory=dict)  # trivia
+    selected_ids: list[str] = Field(default_factory=list)  # photo_match
+    pin: str = ""  # pin_code
+
+
+class FinalAccusationRequest(BaseModel):
+    suspect: str = Field(..., min_length=2)
+    weapon: str = Field(..., min_length=2)
+    location: str = Field(..., min_length=2)
+    secret_code: str = ""
+
+
+# ---------- Admin ----------
+class ReviewPhotoRequest(BaseModel):
+    decision: Literal["approved", "rejected"]
+    admin_note: str = ""
+
+
+class EliminateTeamRequest(BaseModel):
+    is_eliminated: bool
+
+
+class MinigameUpsert(BaseModel):
+    type: Literal["trivia", "photo_match", "pin_code"]
+    title: str
+    instructions: str
+    config: dict[str, Any]
+
+
+class ClueCreateRequest(BaseModel):
+    order_index: int = Field(..., ge=1)
+    code_name: str
+    title: str
+    briefing_text: str
+    revealed_clue_text: str
+    location_hint: str
+    faculty_contact_hint: str = ""
+    requires_photo_proof: bool = True
+    photo_prompt: str = "Upload a team selfie with the physical clue or witness."
+    base_points: int = Field(default=500, ge=50)
+    min_points: int = Field(default=100, ge=0)
+    decay_per_min: int = Field(default=5, ge=0)
+    minigame: MinigameUpsert
+
+
+class ClueUpdateRequest(BaseModel):
+    order_index: int | None = Field(default=None, ge=1)
+    code_name: str | None = None
+    title: str | None = None
+    briefing_text: str | None = None
+    revealed_clue_text: str | None = None
+    location_hint: str | None = None
+    faculty_contact_hint: str | None = None
+    requires_photo_proof: bool | None = None
+    photo_prompt: str | None = None
+    base_points: int | None = None
+    min_points: int | None = None
+    decay_per_min: int | None = None
+    minigame: MinigameUpsert | None = None
+
+
+class EventSettingsUpdateRequest(BaseModel):
+    event_title: str | None = None
+    event_subtitle: str | None = None
+    join_code: str | None = None
+    is_active: bool | None = None
+    final_suspect: str | None = None
+    final_weapon: str | None = None
+    final_location: str | None = None
+    final_secret_code: str | None = None
+    final_bonus_points: int | None = None

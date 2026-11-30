@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: "Cinzel", Georgia, serif;
+    --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #090a0f;
+    background-image:
+      radial-gradient(circle at 15% 15%, rgba(200, 29, 37, 0.12), transparent 38%),
+      radial-gradient(circle at 85% 10%, rgba(212, 163, 89, 0.08), transparent 34%),
+      radial-gradient(circle at 50% 100%, rgba(120, 15, 22, 0.14), transparent 45%);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-case {
+  font-family: var(--font-mono);
+}
+
+.dossier-card {
+  background: linear-gradient(180deg, rgba(22, 24, 33, 0.94) 0%, rgba(14, 16, 23, 0.96) 100%);
+  border: 1px solid rgba(212, 163, 89, 0.22);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+.dossier-card-crimson {
+  background: linear-gradient(180deg, rgba(35, 16, 20, 0.94) 0%, rgba(18, 12, 16, 0.97) 100%);
+  border: 1px solid rgba(200, 29, 37, 0.45);
+  box-shadow: 0 12px 36px rgba(200, 29, 37, 0.15);
+}
+
+.stamp-badge {
+  font-family: var(--font-mono);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
