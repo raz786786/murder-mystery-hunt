@@ -199,27 +199,27 @@ BEGIN
         );
 
         INSERT INTO public.minigames (clue_id, type, title, instructions, config) VALUES (
-            c1, 'trivia', 'Forensic Intelligence Check',
-            'Answer at least 2 out of 3 questions correctly to unseal the toxicology dossier.',
+            c1, 'trivia', 'General Knowledge Clearance',
+            'Answer at least 2 out of 3 general knowledge questions correctly to unseal the toxicology dossier.',
             '{
                 "pass_score": 2,
                 "questions": [
                     {
                         "id": "q1",
-                        "question": "Which fictional detective famously resides at 221B Baker Street?",
-                        "options": ["Hercule Poirot", "Sherlock Holmes", "Philip Marlowe", "Benoit Blanc"],
+                        "question": "Which planet in our solar system is known as the ''Red Planet''?",
+                        "options": ["Venus", "Mars", "Jupiter", "Saturn"],
                         "correct_index": 1
                     },
                     {
                         "id": "q2",
-                        "question": "Which element has the chemical symbol Hg and was historically called quicksilver?",
-                        "options": ["Arsenic", "Cyanide", "Mercury", "Lead"],
+                        "question": "What does ''HTTP'' stand for on the internet?",
+                        "options": ["High Tech Transfer Protocol", "Hyperlink Text Tracking Program", "HyperText Transfer Protocol", "Host Terminal Transport Path"],
                         "correct_index": 2
                     },
                     {
                         "id": "q3",
-                        "question": "Who authored the classic murder mystery novel \"Murder on the Orient Express\"?",
-                        "options": ["Agatha Christie", "Arthur Conan Doyle", "Edgar Allan Poe", "Dan Brown"],
+                        "question": "In which city is the Eiffel Tower located?",
+                        "options": ["Paris", "London", "Rome", "Berlin"],
                         "correct_index": 0
                     }
                 ]
@@ -251,25 +251,25 @@ BEGIN
                     {
                         "id": "p1",
                         "name": "Albert Einstein",
-                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d3/Albert_Einstein_Head.jpg/400px-Albert_Einstein_Head.jpg",
+                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Albert_Einstein_Head.jpg",
                         "is_correct": true
                     },
                     {
                         "id": "p2",
-                        "name": "William Shakespeare",
-                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Shakespeare.jpg/400px-Shakespeare.jpg",
+                        "name": "Charlie Chaplin",
+                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/00/Charlie_Chaplin.jpg",
                         "is_correct": false
                     },
                     {
                         "id": "p3",
-                        "name": "Marie Curie",
-                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c8/Marie_Curie_c._1920s.jpg/400px-Marie_Curie_c._1920s.jpg",
+                        "name": "Nikola Tesla",
+                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/79/Tesla_circa_1890.jpeg",
                         "is_correct": true
                     },
                     {
                         "id": "p4",
-                        "name": "Leonardo da Vinci",
-                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/c/cb/Francesco_Melzi_-_Portrait_of_Leonardo.png/400px-Francesco_Melzi_-_Portrait_of_Leonardo.png",
+                        "name": "Wolfgang Mozart",
+                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/1e/Wolfgang-amadeus-mozart_1.jpg",
                         "is_correct": false
                     }
                 ]
