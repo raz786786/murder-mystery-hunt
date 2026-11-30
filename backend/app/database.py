@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from app.auth import hash_password
+from app.auth import hash_password, verify_password
 from app.config import settings
 
 
@@ -231,7 +231,8 @@ class InMemoryRepository:
 
     # --- Users ---
     def ensure_admin_exists(self) -> None:
-        if not self.get_user_by_username(settings.ADMIN_USERNAME):
+        existing = self.get_user_by_username(settings.ADMIN_USERNAME)
+        if not existing:
             uid = str(uuid.uuid4())
             self.users[uid] = {
                 "id": uid,
@@ -246,6 +247,8 @@ class InMemoryRepository:
                 "last_scored_at": None,
                 "created_at": utc_now_iso(),
             }
+        elif not verify_password(settings.ADMIN_PASSWORD, existing["password_hash"]):
+            self.update_user(existing["id"], {"password_hash": hash_password(settings.ADMIN_PASSWORD)})
 
     def get_user_by_username(self, username: str) -> dict[str, Any] | None:
         u_lower = username.strip().lower()
@@ -465,7 +468,8 @@ class SupabaseRepository:
         return data if isinstance(data, list) else [data]
 
     def ensure_admin_exists(self) -> None:
-        if not self.get_user_by_username(settings.ADMIN_USERNAME):
+        existing = self.get_user_by_username(settings.ADMIN_USERNAME)
+        if not existing:
             self.create_user(
                 {
                     "username": settings.ADMIN_USERNAME,
@@ -475,6 +479,8 @@ class SupabaseRepository:
                     "members": "Society Organizers",
                 }
             )
+        elif not verify_password(settings.ADMIN_PASSWORD, existing["password_hash"]):
+            self.update_user(existing["id"], {"password_hash": hash_password(settings.ADMIN_PASSWORD)})
 
     def get_event_settings(self) -> dict[str, Any]:
         rows = self._rest("GET", "event_settings", params={"id": "eq.1", "select": "*"})

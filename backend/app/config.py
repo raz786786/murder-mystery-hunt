@@ -11,8 +11,8 @@ class Settings:
     JWT_SECRET: str = os.getenv("JWT_SECRET", "murder-mystery-dev-secret-change-in-prod")
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRY_HOURS: int = 24
-    ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
-    ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "crimson-admin-2026")
+    ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin").strip()
+    ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "crimson-admin-2026").strip()
     ALLOWED_ORIGINS: list[str] = [
         o.strip()
         for o in os.getenv("ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,*").split(",")
