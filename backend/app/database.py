@@ -49,6 +49,7 @@ class InMemoryRepository:
             }
         }
 
+        self.tracks: dict[str, dict[str, Any]] = {}
         self.clues: dict[str, dict[str, Any]] = {}
         self.minigames: dict[str, dict[str, Any]] = {}  # keyed by clue_id
         self.team_progress: dict[tuple[str, str], dict[str, Any]] = {}  # (team_id, clue_id)
@@ -58,11 +59,32 @@ class InMemoryRepository:
         self._seed_clues()
 
     def _seed_clues(self) -> None:
-        c1, c2, c3, c4 = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
         now = utc_now_iso()
+        track_a_id = str(uuid.uuid4())
+        track_b_id = str(uuid.uuid4())
+        self.tracks[track_a_id] = {
+            "id": track_a_id,
+            "name": "Track A — Crimson Trail",
+            "description": "Courtyard -> Science Wing -> Faculty Lounge -> Library Archway",
+            "color": "#C81D25",
+            "is_active": True,
+            "created_at": "2026-01-01T00:00:01+00:00",
+        }
+        self.tracks[track_b_id] = {
+            "id": track_b_id,
+            "name": "Track B — Shadow Trail",
+            "description": "Auditorium -> Cafeteria Patio -> Admin Block Witness -> Clock Tower",
+            "color": "#D4A359",
+            "is_active": True,
+            "created_at": "2026-01-01T00:00:02+00:00",
+        }
+
+        c1, c2, c3, c4 = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
+        b1, b2, b3, b4 = str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4()), str(uuid.uuid4())
         seed_clues = [
             {
                 "id": c1,
+                "track_id": track_a_id,
                 "order_index": 1,
                 "code_name": "CASE FILE #01",
                 "title": "The Midnight Toast",
@@ -79,6 +101,7 @@ class InMemoryRepository:
             },
             {
                 "id": c2,
+                "track_id": track_a_id,
                 "order_index": 2,
                 "code_name": "CASE FILE #02",
                 "title": "The Gallery of Suspects",
@@ -95,6 +118,7 @@ class InMemoryRepository:
             },
             {
                 "id": c3,
+                "track_id": track_a_id,
                 "order_index": 3,
                 "code_name": "CASE FILE #03",
                 "title": "The Silent Witness",
@@ -111,6 +135,7 @@ class InMemoryRepository:
             },
             {
                 "id": c4,
+                "track_id": track_a_id,
                 "order_index": 4,
                 "code_name": "CASE FILE #04",
                 "title": "The Vault of Motives",
@@ -120,6 +145,75 @@ class InMemoryRepository:
                 "faculty_contact_hint": "",
                 "requires_photo_proof": False,
                 "photo_prompt": "No photo required for the final vault — proceed directly to the Final Accusation!",
+                "base_points": 800,
+                "min_points": 250,
+                "decay_per_min": 5,
+                "created_at": now,
+            },
+            # --- TRACK B: SHADOW TRAIL (Different campus locations, same Final Accusation) ---
+            {
+                "id": b1,
+                "track_id": track_b_id,
+                "order_index": 1,
+                "code_name": "SHADOW FILE #01",
+                "title": "The Backstage Note",
+                "briefing_text": "Before collapsing at the gala, Lord Blackwood met someone secretly behind the Main Auditorium stage. Pass the campus trivia check to unlock the backstage security log.",
+                "revealed_clue_text": "Security log shows a doctor carrying a silver chalice heading toward the Grand Library. Find the gold envelope marked #B1 at the Main Auditorium entrance.",
+                "location_hint": "Main Auditorium — Front Entrance Pillars",
+                "faculty_contact_hint": "",
+                "requires_photo_proof": True,
+                "photo_prompt": "Upload a team selfie holding the Gold Envelope #B1 at the Main Auditorium entrance.",
+                "base_points": 500,
+                "min_points": 150,
+                "decay_per_min": 5,
+                "created_at": now,
+            },
+            {
+                "id": b2,
+                "track_id": track_b_id,
+                "order_index": 2,
+                "code_name": "SHADOW FILE #02",
+                "title": "The Cafeteria Cipher",
+                "briefing_text": "A waiter overheard the suspect discussing famous artists and performers at the Cafeteria Patio. Identify the correct faces to unlock the waiter's statement.",
+                "revealed_clue_text": "The waiter remembers the suspect's surname: 'Vance' — a physician who argued with Lord Blackwood! Head to the Cafeteria Patio noticeboard and find the gold ribbon.",
+                "location_hint": "Cafeteria Patio — Outdoor Seating Noticeboard",
+                "faculty_contact_hint": "",
+                "requires_photo_proof": True,
+                "photo_prompt": "Upload a team selfie next to the Gold Ribbon marker at the Cafeteria Patio.",
+                "base_points": 600,
+                "min_points": 150,
+                "decay_per_min": 5,
+                "created_at": now,
+            },
+            {
+                "id": b3,
+                "track_id": track_b_id,
+                "order_index": 3,
+                "code_name": "SHADOW FILE #03",
+                "title": "The Admin Block Informant",
+                "briefing_text": "An informant near the Admin Block saw Dr. Julian Vance hiding something after the gala. Meet Witness #2 on campus to get their 4-digit Clearance PIN.",
+                "revealed_clue_text": "Informant Testimony: \"Dr. Julian Vance used a Poisoned Chalice inside the Grand Library! He dropped a tag stamped with the first half of the master code: CRIMSON.\"",
+                "location_hint": "Admin Block — Ground Floor Corridor",
+                "faculty_contact_hint": "Find the Faculty Member or Organizer wearing the Gold/Yellow Lanyard for Witness #2's PIN.",
+                "requires_photo_proof": True,
+                "photo_prompt": "Upload a team selfie WITH Witness #2 (Admin Block Organizer/Faculty)!",
+                "base_points": 700,
+                "min_points": 200,
+                "decay_per_min": 5,
+                "created_at": now,
+            },
+            {
+                "id": b4,
+                "track_id": track_b_id,
+                "order_index": 4,
+                "code_name": "SHADOW FILE #04",
+                "title": "The Clock Tower Seal",
+                "briefing_text": "All trails converge! Unlock the final locker tag near the Clock Tower to recover the last digit of the Master Seal Code.",
+                "revealed_clue_text": "Seal Broken! The final piece of the master code is '-7' (full code: CRIMSON-7). You have all the proof: Dr. Julian Vance, Poisoned Chalice, Grand Library. Submit your Final Accusation!",
+                "location_hint": "Clock Tower — Central Lawn Bench",
+                "faculty_contact_hint": "",
+                "requires_photo_proof": False,
+                "photo_prompt": "No photo needed — proceed directly to the Final Accusation!",
                 "base_points": 800,
                 "min_points": 250,
                 "decay_per_min": 5,
@@ -224,6 +318,97 @@ class InMemoryRepository:
                 "hint": "BLACKWOOD has 9 letters + 4 case files.",
             },
         }
+        # Track B Minigames
+        self.minigames[b1] = {
+            "id": str(uuid.uuid4()),
+            "clue_id": b1,
+            "type": "trivia",
+            "title": "Campus General Knowledge Check",
+            "instructions": "Answer at least 2 out of 3 general knowledge questions correctly to unlock the security log.",
+            "config": {
+                "pass_score": 2,
+                "questions": [
+                    {
+                        "id": "bq1",
+                        "question": "Which country is home to the Great Wall?",
+                        "options": ["Japan", "China", "Thailand", "South Korea"],
+                        "correct_index": 1,
+                    },
+                    {
+                        "id": "bq2",
+                        "question": "How many continents are there on Earth?",
+                        "options": ["5", "6", "7", "8"],
+                        "correct_index": 2,
+                    },
+                    {
+                        "id": "bq3",
+                        "question": "Which gas do plants absorb from the atmosphere during photosynthesis?",
+                        "options": ["Carbon Dioxide", "Oxygen", "Nitrogen", "Helium"],
+                        "correct_index": 0,
+                    },
+                ],
+            },
+        }
+        self.minigames[b2] = {
+            "id": str(uuid.uuid4()),
+            "clue_id": b2,
+            "type": "photo_match",
+            "title": "Iconic Arts & Cinema Lineup",
+            "instructions": "Select BOTH famous figures from Cinema & Music below.",
+            "config": {
+                "prompt": "Select the 2 icons of Cinema & Music from the portraits below:",
+                "items": [
+                    {
+                        "id": "bp1",
+                        "name": "Charlie Chaplin",
+                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/00/Charlie_Chaplin.jpg",
+                        "is_correct": True,
+                    },
+                    {
+                        "id": "bp2",
+                        "name": "Albert Einstein",
+                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Albert_Einstein_Head.jpg",
+                        "is_correct": False,
+                    },
+                    {
+                        "id": "bp3",
+                        "name": "Wolfgang Mozart",
+                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/1e/Wolfgang-amadeus-mozart_1.jpg",
+                        "is_correct": True,
+                    },
+                    {
+                        "id": "bp4",
+                        "name": "Nikola Tesla",
+                        "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/79/Tesla_circa_1890.jpeg",
+                        "is_correct": False,
+                    },
+                ],
+            },
+        }
+        self.minigames[b3] = {
+            "id": str(uuid.uuid4()),
+            "clue_id": b3,
+            "type": "pin_code",
+            "title": "Informant Clearance PIN",
+            "instructions": "Meet Witness #2 near the Admin Block and enter the 4-digit PIN they give you.",
+            "config": {
+                "prompt": "Enter Witness #2 Clearance PIN:",
+                "secret_pin": "7315",
+                "hint": "Look for the society organizer or faculty witness wearing the Gold/Yellow Lanyard.",
+            },
+        }
+        self.minigames[b4] = {
+            "id": str(uuid.uuid4()),
+            "clue_id": b4,
+            "type": "pin_code",
+            "title": "Clock Tower Cipher",
+            "instructions": "Count the letters in SHADOW (6) and append the number of clues in your trail (4).",
+            "config": {
+                "prompt": "Enter the Clock Tower Code:",
+                "secret_pin": "64",
+                "hint": "SHADOW (6 letters) + 4 clues = 64.",
+            },
+        }
 
     # --- Settings ---
     def get_event_settings(self) -> dict[str, Any]:
@@ -275,6 +460,7 @@ class InMemoryRepository:
             "role": data["role"],
             "team_name": data.get("team_name"),
             "members": data.get("members", ""),
+            "track_id": data.get("track_id"),
             "total_points": 0,
             "is_eliminated": False,
             "eliminated_at": None,
@@ -301,9 +487,75 @@ class InMemoryRepository:
         self.users[user_id].update(updates)
         return dict(self.users[user_id])
 
+    # --- Tracks (Workflows) ---
+    def list_tracks(self) -> list[dict[str, Any]]:
+        tracks = sorted(self.tracks.values(), key=lambda t: t["created_at"])
+        return [dict(t) for t in tracks]
+
+    def get_track(self, track_id: str) -> dict[str, Any] | None:
+        t = self.tracks.get(str(track_id))
+        return dict(t) if t else None
+
+    def create_track(self, data: dict[str, Any]) -> dict[str, Any]:
+        tid = str(uuid.uuid4())
+        track = {
+            "id": tid,
+            "name": data["name"].strip(),
+            "description": data.get("description", "").strip(),
+            "color": data.get("color", "#C81D25"),
+            "is_active": data.get("is_active", True),
+            "created_at": utc_now_iso(),
+        }
+        self.tracks[tid] = track
+        return dict(track)
+
+    def delete_track(self, track_id: str) -> bool:
+        if track_id not in self.tracks:
+            return False
+        del self.tracks[track_id]
+        for cid in [c["id"] for c in self.clues.values() if c.get("track_id") == track_id]:
+            self.clues.pop(cid, None)
+            self.minigames.pop(cid, None)
+        return True
+
+    def clone_track(self, source_track_id: str, new_name: str, description: str, color: str) -> dict[str, Any] | None:
+        if source_track_id not in self.tracks:
+            return None
+        new_track = self.create_track({"name": new_name, "description": description, "color": color, "is_active": True})
+        source_clues = self.list_clues(track_id=source_track_id)
+        for c in source_clues:
+            clue_copy = {
+                k: v for k, v in c.items() if k not in ("id", "created_at", "minigame")
+            }
+            clue_copy["track_id"] = new_track["id"]
+            mg = c.get("minigame")
+            mg_copy = (
+                {k: v for k, v in mg.items() if k not in ("id", "clue_id", "created_at")}
+                if mg
+                else {"type": "pin_code", "title": "PIN Challenge", "instructions": "Enter PIN", "config": {"secret_pin": "1234"}}
+            )
+            self.create_clue_with_minigame(clue_copy, mg_copy)
+        return new_track
+
+    def pick_next_round_robin_track_id(self) -> str | None:
+        active_tracks = [t for t in self.list_tracks() if t.get("is_active", True)]
+        if not active_tracks:
+            all_tracks = self.list_tracks()
+            return all_tracks[0]["id"] if all_tracks else None
+        teams = self.list_teams()
+        counts = {t["id"]: 0 for t in active_tracks}
+        for tm in teams:
+            tid = tm.get("track_id")
+            if tid in counts:
+                counts[tid] += 1
+        return min(active_tracks, key=lambda t: counts[t["id"]])["id"]
+
     # --- Clues & Minigames ---
-    def list_clues(self) -> list[dict[str, Any]]:
-        clues = sorted(self.clues.values(), key=lambda c: c["order_index"])
+    def list_clues(self, track_id: str | None = None) -> list[dict[str, Any]]:
+        raw = list(self.clues.values())
+        if track_id is not None:
+            raw = [c for c in raw if c.get("track_id") == track_id]
+        clues = sorted(raw, key=lambda c: (c.get("track_id") or "", c["order_index"]))
         result = []
         for c in clues:
             item = dict(c)
@@ -530,6 +782,8 @@ class SupabaseRepository:
             "team_name": data.get("team_name"),
             "members": data.get("members", ""),
         }
+        if data.get("track_id"):
+            payload["track_id"] = data["track_id"]
         return self._rest("POST", "users", json_body=payload)[0]
 
     def list_teams(self) -> list[dict[str, Any]]:
@@ -547,8 +801,64 @@ class SupabaseRepository:
         rows = self._rest("PATCH", "users", params={"id": f"eq.{user_id}"}, json_body=updates)
         return rows[0] if rows else None
 
-    def list_clues(self) -> list[dict[str, Any]]:
-        clues = self._rest("GET", "clues", params={"select": "*", "order": "order_index.asc"})
+    # --- Tracks (Workflows) ---
+    def list_tracks(self) -> list[dict[str, Any]]:
+        return self._rest("GET", "tracks", params={"select": "*", "order": "created_at.asc"})
+
+    def get_track(self, track_id: str) -> dict[str, Any] | None:
+        rows = self._rest("GET", "tracks", params={"id": f"eq.{track_id}", "select": "*"})
+        return rows[0] if rows else None
+
+    def create_track(self, data: dict[str, Any]) -> dict[str, Any]:
+        payload = {
+            "name": data["name"].strip(),
+            "description": data.get("description", "").strip(),
+            "color": data.get("color", "#C81D25"),
+            "is_active": data.get("is_active", True),
+        }
+        return self._rest("POST", "tracks", json_body=payload)[0]
+
+    def delete_track(self, track_id: str) -> bool:
+        rows = self._rest("DELETE", "tracks", params={"id": f"eq.{track_id}"})
+        return bool(rows)
+
+    def clone_track(self, source_track_id: str, new_name: str, description: str, color: str) -> dict[str, Any] | None:
+        if not self.get_track(source_track_id):
+            return None
+        new_track = self.create_track({"name": new_name, "description": description, "color": color, "is_active": True})
+        source_clues = self.list_clues(track_id=source_track_id)
+        for c in source_clues:
+            clue_copy = {
+                k: v for k, v in c.items() if k not in ("id", "created_at", "minigame")
+            }
+            clue_copy["track_id"] = new_track["id"]
+            mg = c.get("minigame")
+            mg_copy = (
+                {k: v for k, v in mg.items() if k not in ("id", "clue_id", "created_at")}
+                if mg
+                else {"type": "pin_code", "title": "PIN Challenge", "instructions": "Enter PIN", "config": {"secret_pin": "1234"}}
+            )
+            self.create_clue_with_minigame(clue_copy, mg_copy)
+        return new_track
+
+    def pick_next_round_robin_track_id(self) -> str | None:
+        tracks = self.list_tracks()
+        active_tracks = [t for t in tracks if t.get("is_active", True)]
+        if not active_tracks:
+            return tracks[0]["id"] if tracks else None
+        teams = self.list_teams()
+        counts = {t["id"]: 0 for t in active_tracks}
+        for tm in teams:
+            tid = tm.get("track_id")
+            if tid in counts:
+                counts[tid] += 1
+        return min(active_tracks, key=lambda t: counts[t["id"]])["id"]
+
+    def list_clues(self, track_id: str | None = None) -> list[dict[str, Any]]:
+        params: dict[str, str] = {"select": "*", "order": "order_index.asc"}
+        if track_id is not None:
+            params["track_id"] = f"eq.{track_id}"
+        clues = self._rest("GET", "clues", params=params)
         mgs = self._rest("GET", "minigames", params={"select": "*"})
         mg_by_clue = {m["clue_id"]: m for m in mgs}
         for c in clues:

@@ -4,11 +4,14 @@ from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, 
 from app.auth import require_admin
 from app.database import get_repo, utc_now_iso
 from app.schemas import (
+    AssignTeamTrackRequest,
     ClueCreateRequest,
     ClueUpdateRequest,
     EliminateTeamRequest,
     EventSettingsUpdateRequest,
     ReviewPhotoRequest,
+    TrackCloneRequest,
+    TrackCreateRequest,
 )
 from app.scoring import calculate_time_based_points
 
@@ -117,8 +120,8 @@ def review_submission(
                 },
             )
 
-            # Unlock next clue in order
-            clues = repo.list_clues()
+            # Unlock next clue in order within the team's track
+            clues = repo.list_clues(track_id=team.get("track_id"))
             for idx, c in enumerate(clues):
                 if c["id"] == sub["clue_id"] and idx + 1 < len(clues):
                     next_clue = clues[idx + 1]
@@ -136,17 +139,73 @@ def review_submission(
     }
 
 
+# ---------- Tracks (Workflows) ----------
+@router.get("/tracks")
+def admin_list_tracks(_admin: dict[str, Any] = Depends(require_admin)):
+    repo = get_repo()
+    tracks = repo.list_tracks()
+    all_clues = repo.list_clues()
+    teams = repo.list_teams()
+    result = []
+    for tr in tracks:
+        tid = tr["id"]
+        result.append(
+            {
+                **tr,
+                "clue_count": sum(1 for c in all_clues if c.get("track_id") == tid),
+                "team_count": sum(1 for tm in teams if tm.get("track_id") == tid),
+            }
+        )
+    return {"tracks": result}
+
+
+@router.post("/tracks", status_code=status.HTTP_201_CREATED)
+def admin_create_track(req: TrackCreateRequest, _admin: dict[str, Any] = Depends(require_admin)):
+    repo = get_repo()
+    created = repo.create_track(req.model_dump())
+    return {"track": created}
+
+
+@router.post("/tracks/{track_id}/clone", status_code=status.HTTP_201_CREATED)
+def admin_clone_track(
+    track_id: str, req: TrackCloneRequest, _admin: dict[str, Any] = Depends(require_admin)
+):
+    repo = get_repo()
+    cloned = repo.clone_track(track_id, req.name, req.description, req.color)
+    if not cloned:
+        raise HTTPException(status_code=404, detail="Source track not found.")
+    return {"track": cloned}
+
+
+@router.delete("/tracks/{track_id}")
+def admin_delete_track(track_id: str, _admin: dict[str, Any] = Depends(require_admin)):
+    repo = get_repo()
+    if len(repo.list_tracks()) <= 1:
+        raise HTTPException(status_code=400, detail="Cannot delete the last remaining workflow track.")
+    ok = repo.delete_track(track_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Track not found.")
+    return {"deleted": True}
+
+
 # ---------- Clues & Minigames CRUD ----------
 @router.get("/clues")
-def admin_list_clues(_admin: dict[str, Any] = Depends(require_admin)):
+def admin_list_clues(
+    track_id: str | None = Query(default=None),
+    _admin: dict[str, Any] = Depends(require_admin),
+):
     repo = get_repo()
-    return {"clues": repo.list_clues()}
+    return {"clues": repo.list_clues(track_id=track_id)}
 
 
 @router.post("/clues", status_code=status.HTTP_201_CREATED)
 def admin_create_clue(req: ClueCreateRequest, _admin: dict[str, Any] = Depends(require_admin)):
     repo = get_repo()
     clue_data = req.model_dump(exclude={"minigame"})
+    if not clue_data.get("track_id"):
+        tracks = repo.list_tracks()
+        if tracks:
+            clue_data["track_id"] = tracks[0]["id"]
     mg_data = req.minigame.model_dump()
     created = repo.create_clue_with_minigame(clue_data, mg_data)
     return {"clue": created}
@@ -192,13 +251,19 @@ async def upload_minigame_asset(
 def admin_list_teams(_admin: dict[str, Any] = Depends(require_admin)):
     repo = get_repo()
     teams = repo.list_teams()
-    clues = repo.list_clues()
-    total_clues = len(clues)
+    tracks_by_id = {tr["id"]: tr for tr in repo.list_tracks()}
+    all_clues = repo.list_clues()
+    clue_ids_by_track: dict[str | None, set[str]] = {}
+    for c in all_clues:
+        clue_ids_by_track.setdefault(c.get("track_id"), set()).add(c["id"])
 
     result = []
     for idx, t in enumerate(teams, start=1):
+        tid = t.get("track_id")
+        track_clue_ids = clue_ids_by_track.get(tid, set())
+        track_obj = tracks_by_id.get(tid) if tid else None
         prog = repo.get_team_progress_list(t["id"])
-        completed = sum(1 for p in prog if p.get("completed_at"))
+        completed = sum(1 for p in prog if p.get("completed_at") and p["clue_id"] in track_clue_ids)
         result.append(
             {
                 "rank": idx,
@@ -206,9 +271,12 @@ def admin_list_teams(_admin: dict[str, Any] = Depends(require_admin)):
                 "username": t["username"],
                 "team_name": t["team_name"] or t["username"],
                 "members": t.get("members", ""),
+                "track_id": tid,
+                "track_name": track_obj["name"] if track_obj else None,
+                "track_color": track_obj["color"] if track_obj else "#D4A359",
                 "total_points": t["total_points"],
                 "completed_clues": completed,
-                "total_clues": total_clues,
+                "total_clues": len(track_clue_ids),
                 "is_eliminated": t["is_eliminated"],
                 "eliminated_at": t.get("eliminated_at"),
                 "last_scored_at": t.get("last_scored_at"),
@@ -216,6 +284,28 @@ def admin_list_teams(_admin: dict[str, Any] = Depends(require_admin)):
             }
         )
     return {"teams": result}
+
+
+@router.patch("/teams/{team_id}/track")
+def admin_assign_team_track(
+    team_id: str,
+    req: AssignTeamTrackRequest,
+    _admin: dict[str, Any] = Depends(require_admin),
+):
+    repo = get_repo()
+    team = repo.get_user_by_id(team_id)
+    if not team or team["role"] != "team":
+        raise HTTPException(status_code=404, detail="Team not found.")
+    track = repo.get_track(req.track_id)
+    if not track:
+        raise HTTPException(status_code=404, detail="Track not found.")
+
+    updated = repo.update_user(team_id, {"track_id": req.track_id})
+    # Ensure Clue #1 of the newly assigned track is unlocked
+    clues = repo.list_clues(track_id=req.track_id)
+    if clues and not repo.get_progress(team_id, clues[0]["id"]):
+        repo.upsert_progress(team_id, clues[0]["id"], {"unlocked_at": utc_now_iso()})
+    return {"team": updated, "track": track}
 
 
 @router.patch("/teams/{team_id}/eliminate")

@@ -29,8 +29,8 @@ def _ensure_active_team(repo, team_id: str) -> dict[str, Any]:
     return team
 
 
-def _unlock_next_clue_if_any(repo, team_id: str, completed_clue_id: str) -> str | None:
-    clues = repo.list_clues()
+def _unlock_next_clue_if_any(repo, team_id: str, completed_clue_id: str, track_id: str | None = None) -> str | None:
+    clues = repo.list_clues(track_id=track_id)
     for idx, c in enumerate(clues):
         if c["id"] == completed_clue_id and idx + 1 < len(clues):
             next_clue = clues[idx + 1]
@@ -48,10 +48,17 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
     if not team:
         raise HTTPException(status_code=404, detail="Team not found.")
 
-    cfg = repo.get_event_settings()
-    clues = repo.list_clues()
+    track_id = team.get("track_id")
+    if not track_id:
+        track_id = repo.pick_next_round_robin_track_id()
+        if track_id:
+            team = repo.update_user(team_id, {"track_id": track_id}) or team
 
-    # Ensure first clue is unlocked if clues exist
+    track = repo.get_track(track_id) if track_id else None
+    cfg = repo.get_event_settings()
+    clues = repo.list_clues(track_id=track_id)
+
+    # Ensure first clue of this track is unlocked if clues exist
     if clues and not repo.get_progress(team_id, clues[0]["id"]):
         repo.upsert_progress(team_id, clues[0]["id"], {"unlocked_at": utc_now_iso()})
 
@@ -128,9 +135,12 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
             "username": team["username"],
             "team_name": team["team_name"],
             "members": team.get("members", ""),
+            "track_id": track_id,
+            "track_name": track["name"] if track else None,
             "total_points": team["total_points"],
             "is_eliminated": team["is_eliminated"],
         },
+        "track": track,
         "clues": case_files,
         "completed_count": completed_count,
         "total_clues": len(clues),
@@ -198,7 +208,7 @@ def submit_minigame(
                 "last_scored_at": now_iso,
             },
         )
-        next_clue_id = _unlock_next_clue_if_any(repo, team_id, clue_id)
+        next_clue_id = _unlock_next_clue_if_any(repo, team_id, clue_id, track_id=team.get("track_id"))
 
     repo.upsert_progress(team_id, clue_id, updates)
 
@@ -278,9 +288,10 @@ def submit_final_accusation(
     team_id = payload["sub"]
     team = _ensure_active_team(repo, team_id)
 
-    clues = repo.list_clues()
+    clues = repo.list_clues(track_id=team.get("track_id"))
+    clue_ids = {c["id"] for c in clues}
     progress_list = repo.get_team_progress_list(team_id)
-    completed_ids = {p["clue_id"] for p in progress_list if p.get("completed_at")}
+    completed_ids = {p["clue_id"] for p in progress_list if p.get("completed_at") and p["clue_id"] in clue_ids}
     if not clues or len(completed_ids) < len(clues):
         raise HTTPException(
             status_code=403,
@@ -338,13 +349,19 @@ def submit_final_accusation(
 def get_leaderboard(_payload: dict[str, Any] = Depends(get_current_user_payload)):
     repo = get_repo()
     teams = repo.list_teams()
-    clues = repo.list_clues()
-    total_clues = len(clues)
+    tracks_by_id = {tr["id"]: tr for tr in repo.list_tracks()}
+    all_clues = repo.list_clues()
+    clue_ids_by_track: dict[str | None, set[str]] = {}
+    for c in all_clues:
+        clue_ids_by_track.setdefault(c.get("track_id"), set()).add(c["id"])
 
     rows = []
     for idx, t in enumerate(teams, start=1):
+        tid = t.get("track_id")
+        track_clue_ids = clue_ids_by_track.get(tid, set())
+        track_obj = tracks_by_id.get(tid) if tid else None
         prog = repo.get_team_progress_list(t["id"])
-        completed = sum(1 for p in prog if p.get("completed_at"))
+        completed = sum(1 for p in prog if p.get("completed_at") and p["clue_id"] in track_clue_ids)
         accusations = repo.get_team_accusations(t["id"])
         solved_final = any(a.get("is_correct") for a in accusations)
         rows.append(
@@ -354,9 +371,12 @@ def get_leaderboard(_payload: dict[str, Any] = Depends(get_current_user_payload)
                 "team_name": t["team_name"] or t["username"],
                 "username": t["username"],
                 "members": t.get("members", ""),
+                "track_id": tid,
+                "track_name": track_obj["name"] if track_obj else None,
+                "track_color": track_obj["color"] if track_obj else "#D4A359",
                 "total_points": t["total_points"],
                 "completed_clues": completed,
-                "total_clues": total_clues,
+                "total_clues": len(track_clue_ids),
                 "solved_final": solved_final,
                 "is_eliminated": t["is_eliminated"],
                 "last_scored_at": t.get("last_scored_at"),

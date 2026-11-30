@@ -102,9 +102,23 @@ export const TeamDashboard: React.FC<Props> = ({ onOpenLeaderboard }) => {
       <div className="dossier-card rounded-2xl p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <span className="stamp-badge text-[11px] font-bold text-[#E5383B]">
-              {board.event.is_active ? "INVESTIGATION LIVE" : "INVESTIGATION PAUSED"}
-            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="stamp-badge text-[11px] font-bold text-[#E5383B]">
+                {board.event.is_active ? "INVESTIGATION LIVE" : "INVESTIGATION PAUSED"}
+              </span>
+              {board.track && (
+                <span
+                  className="stamp-badge rounded-full border px-2.5 py-0.5 text-[10px] font-bold"
+                  style={{
+                    borderColor: `${board.track.color}80`,
+                    backgroundColor: `${board.track.color}20`,
+                    color: "#F4EFE4",
+                  }}
+                >
+                  {board.track.name}
+                </span>
+              )}
+            </div>
             <h1 className="font-display mt-1 text-2xl font-extrabold text-[#F4EFE4] sm:text-3xl">
               {board.event.event_title}
             </h1>

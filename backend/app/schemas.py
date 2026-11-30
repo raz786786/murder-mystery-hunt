@@ -46,6 +46,23 @@ class EliminateTeamRequest(BaseModel):
     is_eliminated: bool
 
 
+class TrackCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    description: str = Field(default="", max_length=300)
+    color: str = Field(default="#C81D25", max_length=20)
+    is_active: bool = True
+
+
+class TrackCloneRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    description: str = Field(default="", max_length=300)
+    color: str = Field(default="#38BDF8", max_length=20)
+
+
+class AssignTeamTrackRequest(BaseModel):
+    track_id: str
+
+
 class MinigameUpsert(BaseModel):
     type: Literal["trivia", "photo_match", "pin_code"]
     title: str
@@ -54,6 +71,7 @@ class MinigameUpsert(BaseModel):
 
 
 class ClueCreateRequest(BaseModel):
+    track_id: str | None = None
     order_index: int = Field(..., ge=1)
     code_name: str
     title: str
@@ -70,6 +88,7 @@ class ClueCreateRequest(BaseModel):
 
 
 class ClueUpdateRequest(BaseModel):
+    track_id: str | None = None
     order_index: int | None = Field(default=None, ge=1)
     code_name: str | None = None
     title: str | None = None

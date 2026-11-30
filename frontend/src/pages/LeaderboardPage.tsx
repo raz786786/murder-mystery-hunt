@@ -75,7 +75,21 @@ export const LeaderboardPage: React.FC = () => {
                       )}
                     </td>
                     <td className="px-4 py-3.5">
-                      <div className="font-semibold text-[#F4EFE4]">{r.team_name}</div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-[#F4EFE4]">{r.team_name}</span>
+                        {r.track_name && (
+                          <span
+                            className="rounded-full border px-2 py-0.5 font-mono-case text-[10px]"
+                            style={{
+                              borderColor: `${r.track_color || "#D4A359"}66`,
+                              backgroundColor: `${r.track_color || "#D4A359"}1A`,
+                              color: "#E8DFCA",
+                            }}
+                          >
+                            {r.track_name}
+                          </span>
+                        )}
+                      </div>
                       {r.members && <div className="text-xs text-[#9E9688]">{r.members}</div>}
                     </td>
                     <td className="px-4 py-3.5 font-mono-case text-xs text-[#D4C9B8]">

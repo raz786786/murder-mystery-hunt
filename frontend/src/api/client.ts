@@ -93,7 +93,28 @@ export const api = {
       body: JSON.stringify({ decision, admin_note }),
     }),
 
-  adminListClues: () => request<{ clues: any[] }>("/api/admin/clues"),
+  adminListTracks: () => request<{ tracks: any[] }>("/api/admin/tracks"),
+
+  adminCreateTrack: (payload: { name: string; description: string; color: string; is_active?: boolean }) =>
+    request<{ track: any }>("/api/admin/tracks", { method: "POST", body: JSON.stringify(payload) }),
+
+  adminCloneTrack: (trackId: string, payload: { name: string; description: string; color: string }) =>
+    request<{ track: any }>(`/api/admin/tracks/${trackId}/clone`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  adminDeleteTrack: (trackId: string) =>
+    request<{ deleted: boolean }>(`/api/admin/tracks/${trackId}`, { method: "DELETE" }),
+
+  adminListClues: (trackId?: string) =>
+    request<{ clues: any[] }>(`/api/admin/clues${trackId ? `?track_id=${trackId}` : ""}`),
+
+  adminAssignTeamTrack: (teamId: string, track_id: string) =>
+    request<{ team: any; track: any }>(`/api/admin/teams/${teamId}/track`, {
+      method: "PATCH",
+      body: JSON.stringify({ track_id }),
+    }),
 
   adminCreateClue: (payload: any) =>
     request<{ clue: any }>("/api/admin/clues", { method: "POST", body: JSON.stringify(payload) }),

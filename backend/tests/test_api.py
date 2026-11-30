@@ -133,3 +133,68 @@ def test_full_murder_mystery_competition_flow():
         files={"file": ("selfie2.jpg", b"\xff\xd8\xff\xe0fakejpegbytes", "image/jpeg")},
     )
     assert blocked_upload.status_code == 403
+
+
+def test_multi_track_round_robin_and_admin_workflow():
+    # Register 3 teams: should round-robin Track A -> Track B -> Track A
+    def reg_team(username: str, team_name: str):
+        r = client.post(
+            "/api/auth/register",
+            json={
+                "username": username,
+                "password": "password123",
+                "team_name": team_name,
+                "members": "Student 1, Student 2",
+                "join_code": "NOIR2026",
+            },
+        )
+        assert r.status_code == 201
+        return r.json()
+
+    t1 = reg_team("alpha", "Squad Alpha")
+    t2 = reg_team("beta", "Squad Beta")
+    t3 = reg_team("gamma", "Squad Gamma")
+
+    assert t1["user"]["track_name"] == "Track A — Crimson Trail"
+    assert t2["user"]["track_name"] == "Track B — Shadow Trail"
+    assert t3["user"]["track_name"] == "Track A — Crimson Trail"
+
+    # Squad Alpha & Squad Beta see completely different clues & locations
+    b1 = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t1['access_token']}"}).json()
+    b2 = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t2['access_token']}"}).json()
+    assert b1["clues"][0]["code_name"] == "CASE FILE #01"
+    assert b2["clues"][0]["code_name"] == "SHADOW FILE #01"
+    assert b1["clues"][0]["id"] != b2["clues"][0]["id"]
+
+    # Admin clones Track B into Track C and reassigns Squad Gamma to Track C
+    admin_token = _login(settings.ADMIN_USERNAME, settings.ADMIN_PASSWORD)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    tracks_res = client.get("/api/admin/tracks", headers=admin_headers).json()
+    assert len(tracks_res["tracks"]) == 2
+    track_b_id = t2["user"]["track_id"]
+
+    cloned = client.post(
+        f"/api/admin/tracks/{track_b_id}/clone",
+        headers=admin_headers,
+        json={"name": "Track C — Emerald Trail", "description": "Sports Wing -> Rooftop", "color": "#10B981"},
+    )
+    assert cloned.status_code == 201
+    track_c_id = cloned.json()["track"]["id"]
+
+    track_c_clues = client.get(f"/api/admin/clues?track_id={track_c_id}", headers=admin_headers).json()["clues"]
+    assert len(track_c_clues) == 4
+
+    reassign = client.patch(
+        f"/api/admin/teams/{t3['user']['id']}/track",
+        headers=admin_headers,
+        json={"track_id": track_c_id},
+    )
+    assert reassign.status_code == 200
+    assert reassign.json()["track"]["name"] == "Track C — Emerald Trail"
+
+    b3 = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t3['access_token']}"}).json()
+    assert b3["track"]["id"] == track_c_id
+    assert len(b3["clues"]) == 4
+    assert b3["clues"][0]["status"] == "active"
+

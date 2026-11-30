@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from "react";
 import {
+  ArrowDown,
   Ban,
   Camera,
   CheckCircle2,
+  Copy,
+  Gavel,
+  GitBranch,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -15,7 +19,7 @@ import {
   FilePlus2,
 } from "lucide-react";
 import { api } from "../api/client";
-import type { EventSettings, MinigameType, PhotoSubmission } from "../types";
+import type { EventSettings, MinigameType, PhotoSubmission, Track } from "../types";
 import { compressImage } from "../utils/compressImage";
 
 type AdminTab = "reviews" | "clues" | "teams" | "settings";
@@ -26,6 +30,12 @@ export const AdminDashboard: React.FC = () => {
   const [submissions, setSubmissions] = useState<PhotoSubmission[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("pending");
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [tracks, setTracks] = useState<Track[]>([]);
+  const [selectedTrackId, setSelectedTrackId] = useState<string>("");
+  const [showNewTrack, setShowNewTrack] = useState(false);
+  const [newTrackName, setNewTrackName] = useState("");
+  const [newTrackDesc, setNewTrackDesc] = useState("");
+  const [newTrackColor, setNewTrackColor] = useState("#10B981");
   const [clues, setClues] = useState<any[]>([]);
   const [teams, setTeams] = useState<any[]>([]);
   const [accusations, setAccusations] = useState<any[]>([]);
@@ -64,9 +74,10 @@ export const AdminDashboard: React.FC = () => {
   ]);
 
   const loadAll = async () => {
-    const [ov, subs, cl, tm, acc] = await Promise.all([
+    const [ov, subs, tr, cl, tm, acc] = await Promise.all([
       api.adminOverview(),
       api.adminSubmissions(statusFilter === "all" ? undefined : statusFilter),
+      api.adminListTracks(),
       api.adminListClues(),
       api.adminListTeams(),
       api.adminListAccusations(),
@@ -74,11 +85,20 @@ export const AdminDashboard: React.FC = () => {
     setOverview(ov);
     setSettingsForm(ov.settings);
     setSubmissions(subs.submissions);
+    setTracks(tr.tracks);
     setClues(cl.clues);
     setTeams(tm.teams);
     setAccusations(acc.accusations);
-    setOrderIndex((cl.clues?.length || 0) + 1);
-    setCodeName(`CASE FILE #0${(cl.clues?.length || 0) + 1}`);
+
+    const activeTid =
+      selectedTrackId && tr.tracks.some((x: Track) => x.id === selectedTrackId)
+        ? selectedTrackId
+        : tr.tracks[0]?.id || "";
+    if (activeTid !== selectedTrackId) setSelectedTrackId(activeTid);
+
+    const trackCluesCount = cl.clues.filter((c: any) => c.track_id === activeTid).length;
+    setOrderIndex(trackCluesCount + 1);
+    setCodeName(`CASE FILE #0${trackCluesCount + 1}`);
   };
 
   useEffect(() => {
@@ -161,6 +181,7 @@ export const AdminDashboard: React.FC = () => {
 
     try {
       await api.adminCreateClue({
+        track_id: selectedTrackId || undefined,
         order_index: Number(orderIndex),
         code_name: codeName,
         title,
@@ -204,6 +225,71 @@ export const AdminDashboard: React.FC = () => {
       notify(err.message);
     }
   };
+
+  const handleCreateTrack = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await api.adminCreateTrack({
+        name: newTrackName,
+        description: newTrackDesc,
+        color: newTrackColor,
+      });
+      setSelectedTrackId(res.track.id);
+      setNewTrackName("");
+      setNewTrackDesc("");
+      setShowNewTrack(false);
+      notify(`Created workflow track "${res.track.name}"!`);
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const handleCloneTrack = async () => {
+    const src = tracks.find((t) => t.id === selectedTrackId);
+    if (!src) return;
+    const name = prompt(`Name for cloned workflow track (copying clues from ${src.name}):`, `Track ${String.fromCharCode(65 + tracks.length)} — New Trail`);
+    if (!name?.trim()) return;
+    try {
+      const res = await api.adminCloneTrack(src.id, {
+        name: name.trim(),
+        description: `Cloned from ${src.name} — customize locations & PINs`,
+        color: "#38BDF8",
+      });
+      setSelectedTrackId(res.track.id);
+      notify(`Cloned into "${res.track.name}"! Edit its locations & PINs.`);
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const handleDeleteTrack = async (trackId: string) => {
+    if (!confirm("Delete this workflow track and all its clues?")) return;
+    try {
+      await api.adminDeleteTrack(trackId);
+      notify("Workflow track deleted.");
+      setSelectedTrackId("");
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const handleAssignTrack = async (teamId: string, trackId: string) => {
+    try {
+      const res = await api.adminAssignTeamTrack(teamId, trackId);
+      notify(`Reassigned squad to ${res.track.name}.`);
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const selectedTrack = tracks.find((t) => t.id === selectedTrackId) || tracks[0];
+  const visibleClues = selectedTrack
+    ? clues.filter((c) => c.track_id === selectedTrack.id)
+    : clues;
 
   return (
     <div className="space-y-6">
@@ -371,18 +457,140 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 2: CLUES & MINIGAMES STUDIO */}
+      {/* TAB 2: WORKFLOW TRACKS, CLUES & MINIGAMES STUDIO */}
       {tab === "clues" && (
         <div className="space-y-5">
-          <div className="flex items-center justify-between">
-            <h3 className="font-display text-xl font-bold text-[#F4EFE4]">
-              Interconnected Case Files ({clues.length})
-            </h3>
+          {/* Workflow Tracks Bar */}
+          <div className="dossier-card space-y-4 rounded-2xl p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2 font-mono-case text-[11px] font-bold uppercase text-[#D4A359]">
+                  <GitBranch className="h-4 w-4" />
+                  Multi-Team Investigation Workflows (Auto Round-Robin on Registration)
+                </div>
+                <p className="mt-0.5 text-xs text-[#9E9688]">
+                  Each track sends squads to different campus locations & clues, all converging to the same Final Accusation.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {selectedTrack && (
+                  <button
+                    type="button"
+                    onClick={handleCloneTrack}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/5 px-3 py-2 font-mono-case text-xs text-[#E8DFCA] hover:bg-white/10"
+                  >
+                    <Copy className="h-3.5 w-3.5" /> Clone Track
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowNewTrack((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#D4A359]/50 bg-[#D4A359]/15 px-3 py-2 font-mono-case text-xs font-bold text-[#F4EFE4] hover:bg-[#D4A359]/25"
+                >
+                  <Plus className="h-3.5 w-3.5" /> New Track
+                </button>
+              </div>
+            </div>
+
+            {/* Track Pills */}
+            <div className="flex flex-wrap gap-2">
+              {tracks.map((tr) => {
+                const active = selectedTrack?.id === tr.id;
+                return (
+                  <div
+                    key={tr.id}
+                    className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs transition ${
+                      active
+                        ? "border-white/50 bg-white/15 text-white shadow"
+                        : "border-white/10 bg-black/35 text-[#B8B0A0] hover:border-white/25"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedTrackId(tr.id);
+                        const cnt = clues.filter((c) => c.track_id === tr.id).length;
+                        setOrderIndex(cnt + 1);
+                        setCodeName(`CASE FILE #0${cnt + 1}`);
+                      }}
+                      className="flex items-center gap-2 text-left"
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: tr.color || "#C81D25" }}
+                      />
+                      <span className="font-semibold">{tr.name}</span>
+                      <span className="font-mono-case text-[10px] text-[#9E9688]">
+                        ({tr.clue_count ?? 0} clues • {tr.team_count ?? 0} squads)
+                      </span>
+                    </button>
+                    {tracks.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteTrack(tr.id)}
+                        title="Delete Track"
+                        className="ml-1 text-white/35 hover:text-[#FF6B70]"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {showNewTrack && (
+              <form
+                onSubmit={handleCreateTrack}
+                className="grid gap-3 rounded-xl border border-white/10 bg-black/40 p-4 sm:grid-cols-4"
+              >
+                <input
+                  required
+                  value={newTrackName}
+                  onChange={(e) => setNewTrackName(e.target.value)}
+                  placeholder="Track Name (e.g. Track C — Emerald Trail)"
+                  className="rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-xs text-white sm:col-span-2"
+                />
+                <input
+                  value={newTrackDesc}
+                  onChange={(e) => setNewTrackDesc(e.target.value)}
+                  placeholder="Campus Route Summary"
+                  className="rounded-lg border border-white/15 bg-black/60 px-3 py-2 text-xs text-white"
+                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    value={newTrackColor}
+                    onChange={(e) => setNewTrackColor(e.target.value)}
+                    className="h-9 w-10 cursor-pointer rounded border border-white/15 bg-transparent"
+                  />
+                  <button
+                    type="submit"
+                    className="flex-1 rounded-lg bg-[#C81D25] py-2 font-mono-case text-xs font-bold uppercase text-white hover:bg-[#A4161A]"
+                  >
+                    Create
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="font-display text-xl font-bold text-[#F4EFE4]">
+                {selectedTrack ? `${selectedTrack.name} — Workflow` : "Interconnected Case Files"} (
+                {visibleClues.length})
+              </h3>
+              {selectedTrack?.description && (
+                <p className="text-xs text-[#9E9688]">{selectedTrack.description}</p>
+              )}
+            </div>
             <button
               onClick={() => setShowCreate((v) => !v)}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#D4A359] px-4 py-2 font-mono-case text-xs font-bold uppercase text-[#090A0F] hover:bg-[#E4B870]"
             >
-              <Plus className="h-4 w-4" /> {showCreate ? "Close Builder" : "Add Clue & Minigame"}
+              <Plus className="h-4 w-4" />{" "}
+              {showCreate ? "Close Builder" : `Add Clue to ${selectedTrack?.name || "Track"}`}
             </button>
           </div>
 
@@ -703,41 +911,71 @@ export const AdminDashboard: React.FC = () => {
             </form>
           )}
 
-          {/* Existing Clues List */}
-          <div className="space-y-3">
-            {clues.map((c) => (
-              <div
-                key={c.id}
-                className="dossier-card flex flex-wrap items-center justify-between gap-4 rounded-xl p-4"
-              >
-                <div>
-                  <div className="flex items-center gap-2 font-mono-case text-xs">
-                    <span className="font-bold text-[#D4A359]">#{c.order_index}</span>
-                    <span className="text-[#E5383B]">{c.code_name}</span>
-                    <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] uppercase text-[#E8DFCA]">
-                      {c.minigame?.type || "none"}
-                    </span>
-                    {c.requires_photo_proof && (
-                      <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] text-amber-300">
-                        Photo Gate
-                      </span>
-                    )}
-                  </div>
-                  <h4 className="font-display mt-1 text-base font-bold text-white">{c.title}</h4>
-                  <p className="text-xs text-[#9E9688]">
-                    Location: {c.location_hint} • Base: {c.base_points} pts (min {c.min_points}, -{c.decay_per_min}/min)
-                    {c.minigame?.type === "pin_code" && ` • Secret PIN: ${c.minigame.config?.secret_pin}`}
-                  </p>
-                </div>
-                <button
-                  onClick={() => handleDeleteClue(c.id)}
-                  className="rounded-lg border border-[#C81D25]/40 p-2 text-[#FF6B70] hover:bg-[#C81D25]/20"
-                  title="Delete Clue"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+          {/* Visual Workflow Pipeline for Selected Track */}
+          <div className="space-y-2">
+            {visibleClues.length === 0 ? (
+              <div className="dossier-card rounded-2xl p-8 text-center text-xs text-[#9E9688]">
+                No clues in this track yet. Click <strong>Add Clue</strong> above to start building this workflow!
               </div>
-            ))}
+            ) : (
+              visibleClues.map((c) => (
+                <div key={c.id} className="flex flex-col items-center">
+                  <div
+                    className="dossier-card flex w-full flex-wrap items-center justify-between gap-4 rounded-xl border-l-4 p-4"
+                    style={{ borderLeftColor: selectedTrack?.color || "#C81D25" }}
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2 font-mono-case text-xs">
+                        <span className="font-bold text-[#D4A359]">STEP #{c.order_index}</span>
+                        <span className="text-[#E5383B]">{c.code_name}</span>
+                        <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] uppercase text-[#E8DFCA]">
+                          {c.minigame?.type || "none"}
+                        </span>
+                        {c.requires_photo_proof && (
+                          <span className="rounded bg-amber-500/20 px-2 py-0.5 text-[10px] text-amber-300">
+                            Photo Gate
+                          </span>
+                        )}
+                      </div>
+                      <h4 className="font-display mt-1 text-base font-bold text-white">{c.title}</h4>
+                      <p className="text-xs text-[#9E9688]">
+                        Location: {c.location_hint} • Base: {c.base_points} pts (min {c.min_points}, -
+                        {c.decay_per_min}/min)
+                        {c.minigame?.type === "pin_code" &&
+                          ` • Secret PIN: ${c.minigame.config?.secret_pin}`}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteClue(c.id)}
+                      className="rounded-lg border border-[#C81D25]/40 p-2 text-[#FF6B70] hover:bg-[#C81D25]/20"
+                      title="Delete Clue"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <ArrowDown className="my-1.5 h-4 w-4 text-[#D4A359]/60" />
+                </div>
+              ))
+            )}
+
+            {/* Shared Final Convergence Node */}
+            <div className="dossier-card-crimson flex items-center justify-between rounded-xl p-4">
+              <div className="flex items-center gap-3">
+                <Gavel className="h-5 w-5 text-[#D4A359]" />
+                <div>
+                  <div className="font-mono-case text-[10px] font-bold uppercase text-[#D4A359]">
+                    SHARED FINALE (ALL TRACKS CONVERGE HERE)
+                  </div>
+                  <div className="font-display text-sm font-bold text-white">
+                    Final Accusation: {settingsForm?.final_suspect} • {settingsForm?.final_weapon} •{" "}
+                    {settingsForm?.final_location}
+                  </div>
+                </div>
+              </div>
+              <span className="font-mono-case text-xs font-bold text-emerald-300">
+                +{settingsForm?.final_bonus_points ?? 1000} PTS
+              </span>
+            </div>
           </div>
         </div>
       )}
@@ -751,6 +989,7 @@ export const AdminDashboard: React.FC = () => {
                 <tr>
                   <th className="px-4 py-3">Rank</th>
                   <th className="px-4 py-3">Squad</th>
+                  <th className="px-4 py-3">Assigned Track</th>
                   <th className="px-4 py-3">Progress</th>
                   <th className="px-4 py-3">Points</th>
                   <th className="px-4 py-3 text-right">Elimination Control</th>
@@ -767,6 +1006,19 @@ export const AdminDashboard: React.FC = () => {
                       <div className="text-xs text-[#9E9688]">
                         @{t.username} {t.members ? `• ${t.members}` : ""}
                       </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <select
+                        value={t.track_id || ""}
+                        onChange={(e) => e.target.value && handleAssignTrack(t.id, e.target.value)}
+                        className="rounded-lg border border-white/15 bg-black/60 px-2.5 py-1.5 text-xs text-[#F4EFE4] focus:border-[#D4A359] focus:outline-none"
+                      >
+                        {tracks.map((tr) => (
+                          <option key={tr.id} value={tr.id}>
+                            {tr.name}
+                          </option>
+                        ))}
+                      </select>
                     </td>
                     <td className="px-4 py-3 font-mono-case text-xs text-[#D4C9B8]">
                       {t.completed_clues} / {t.total_clues}
@@ -793,7 +1045,7 @@ export const AdminDashboard: React.FC = () => {
                 ))}
                 {teams.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="p-8 text-center text-xs text-[#9E9688]">
+                    <td colSpan={6} className="p-8 text-center text-xs text-[#9E9688]">
                       No teams registered yet. Share your Event Join Code ({settingsForm?.join_code})!
                     </td>
                   </tr>

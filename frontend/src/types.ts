@@ -1,11 +1,23 @@
 export type UserRole = "admin" | "team";
 
+export interface Track {
+  id: string;
+  name: string;
+  description: string;
+  color: string;
+  is_active: boolean;
+  clue_count?: number;
+  team_count?: number;
+}
+
 export interface User {
   id: string;
   username: string;
   role: UserRole;
   team_name?: string;
   members?: string;
+  track_id?: string | null;
+  track_name?: string | null;
   total_points: number;
   is_eliminated: boolean;
   eliminated_at?: string | null;
@@ -100,6 +112,7 @@ export interface CaseboardResponse {
     final_bonus_points: number;
   };
   team: User;
+  track?: Track | null;
   clues: CaseClue[];
   completed_count: number;
   total_clues: number;
@@ -123,6 +136,9 @@ export interface LeaderboardEntry {
   team_name: string;
   username: string;
   members: string;
+  track_id?: string | null;
+  track_name?: string | null;
+  track_color?: string;
   total_points: number;
   completed_clues: number;
   total_clues: number;
