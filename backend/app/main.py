@@ -1,4 +1,3 @@
-from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -6,19 +5,10 @@ from app.config import settings
 from app.database import get_repo
 from app.routers import admin_router, auth_router, game_router
 
-
-@asynccontextmanager
-async def lifespan(_app: FastAPI):
-    # Initialize repository & ensure default Admin exists on startup
-    get_repo()
-    yield
-
-
 app = FastAPI(
     title="Murder Mystery Society Hunt API",
     version="1.0.0",
-    description="FastAPI backend for Hugging Face Spaces + Supabase",
-    lifespan=lifespan,
+    description="FastAPI backend for Vercel + Supabase",
 )
 
 allow_all = "*" in settings.ALLOWED_ORIGINS
@@ -38,8 +28,18 @@ app.include_router(admin_router.router)
 @app.get("/")
 @app.get("/health")
 def health_check():
-    return {
+    storage_mode = "supabase" if settings.use_supabase else "demo_in_memory"
+    result = {
         "status": "ok",
         "service": "murder-mystery-hunt-api",
-        "storage_mode": "supabase" if settings.use_supabase else "demo_in_memory",
+        "storage_mode": storage_mode,
     }
+    if settings.use_supabase:
+        try:
+            repo = get_repo()
+            repo.get_event_settings()
+            result["supabase_connected"] = True
+        except Exception as exc:
+            result["supabase_connected"] = False
+            result["supabase_error"] = str(exc)
+    return result

@@ -431,12 +431,38 @@ class InMemoryRepository:
 
 
 class SupabaseRepository:
-    """Production repository backed by Supabase PostgreSQL and Supabase Storage."""
+    """Production repository backed by Supabase PostgREST + Storage via lightweight httpx."""
 
     def __init__(self) -> None:
-        from supabase import create_client
+        import httpx
 
-        self.client = create_client(settings.SUPABASE_URL, settings.SUPABASE_SERVICE_KEY)
+        self.base_url = settings.SUPABASE_URL.rstrip("/")
+        self.key = settings.SUPABASE_SERVICE_KEY
+        self.http = httpx.Client(
+            base_url=self.base_url,
+            headers={
+                "apikey": self.key,
+                "Authorization": f"Bearer {self.key}",
+                "Content-Type": "application/json",
+                "Prefer": "return=representation",
+            },
+            timeout=15.0,
+        )
+
+    def _rest(
+        self,
+        method: str,
+        table: str,
+        params: dict[str, str] | None = None,
+        json_body: Any = None,
+    ) -> list[dict[str, Any]]:
+        res = self.http.request(method, f"/rest/v1/{table}", params=params, json=json_body)
+        if not res.is_success:
+            raise RuntimeError(f"Supabase REST {method} {table} failed ({res.status_code}): {res.text}")
+        if not res.text:
+            return []
+        data = res.json()
+        return data if isinstance(data, list) else [data]
 
     def ensure_admin_exists(self) -> None:
         if not self.get_user_by_username(settings.ADMIN_USERNAME):
@@ -451,9 +477,9 @@ class SupabaseRepository:
             )
 
     def get_event_settings(self) -> dict[str, Any]:
-        res = self.client.table("event_settings").select("*").eq("id", 1).execute()
-        if res.data:
-            return res.data[0]
+        rows = self._rest("GET", "event_settings", params={"id": "eq.1", "select": "*"})
+        if rows:
+            return rows[0]
         default_row = {
             "id": 1,
             "event_title": "The Crimson Gala — Murder Mystery Hunt",
@@ -466,22 +492,24 @@ class SupabaseRepository:
             "final_secret_code": "CRIMSON-7",
             "final_bonus_points": 1000,
         }
-        ins = self.client.table("event_settings").insert(default_row).execute()
-        return ins.data[0]
+        return self._rest("POST", "event_settings", json_body=default_row)[0]
 
     def update_event_settings(self, updates: dict[str, Any]) -> dict[str, Any]:
         clean = {k: v for k, v in updates.items() if v is not None}
         clean["updated_at"] = utc_now_iso()
-        res = self.client.table("event_settings").update(clean).eq("id", 1).execute()
-        return res.data[0]
+        return self._rest("PATCH", "event_settings", params={"id": "eq.1"}, json_body=clean)[0]
 
     def get_user_by_username(self, username: str) -> dict[str, Any] | None:
-        res = self.client.table("users").select("*").ilike("username", username.strip()).execute()
-        return res.data[0] if res.data else None
+        rows = self._rest(
+            "GET",
+            "users",
+            params={"username": f"ilike.{username.strip()}", "select": "*"},
+        )
+        return rows[0] if rows else None
 
     def get_user_by_id(self, user_id: str) -> dict[str, Any] | None:
-        res = self.client.table("users").select("*").eq("id", user_id).execute()
-        return res.data[0] if res.data else None
+        rows = self._rest("GET", "users", params={"id": f"eq.{user_id}", "select": "*"})
+        return rows[0] if rows else None
 
     def create_user(self, data: dict[str, Any]) -> dict[str, Any]:
         payload = {
@@ -491,12 +519,10 @@ class SupabaseRepository:
             "team_name": data.get("team_name"),
             "members": data.get("members", ""),
         }
-        res = self.client.table("users").insert(payload).execute()
-        return res.data[0]
+        return self._rest("POST", "users", json_body=payload)[0]
 
     def list_teams(self) -> list[dict[str, Any]]:
-        res = self.client.table("users").select("*").eq("role", "team").execute()
-        teams = res.data or []
+        teams = self._rest("GET", "users", params={"role": "eq.team", "select": "*"})
         teams.sort(
             key=lambda t: (
                 t.get("is_eliminated", False),
@@ -507,34 +533,30 @@ class SupabaseRepository:
         return teams
 
     def update_user(self, user_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
-        res = self.client.table("users").update(updates).eq("id", user_id).execute()
-        return res.data[0] if res.data else None
+        rows = self._rest("PATCH", "users", params={"id": f"eq.{user_id}"}, json_body=updates)
+        return rows[0] if rows else None
 
     def list_clues(self) -> list[dict[str, Any]]:
-        clues_res = self.client.table("clues").select("*").order("order_index").execute()
-        mg_res = self.client.table("minigames").select("*").execute()
-        mg_by_clue = {m["clue_id"]: m for m in (mg_res.data or [])}
-        result = []
-        for c in clues_res.data or []:
+        clues = self._rest("GET", "clues", params={"select": "*", "order": "order_index.asc"})
+        mgs = self._rest("GET", "minigames", params={"select": "*"})
+        mg_by_clue = {m["clue_id"]: m for m in mgs}
+        for c in clues:
             c["minigame"] = mg_by_clue.get(c["id"])
-            result.append(c)
-        return result
+        return clues
 
     def get_clue(self, clue_id: str) -> dict[str, Any] | None:
-        c_res = self.client.table("clues").select("*").eq("id", clue_id).execute()
-        if not c_res.data:
+        rows = self._rest("GET", "clues", params={"id": f"eq.{clue_id}", "select": "*"})
+        if not rows:
             return None
-        clue = c_res.data[0]
-        mg_res = self.client.table("minigames").select("*").eq("clue_id", clue_id).execute()
-        clue["minigame"] = mg_res.data[0] if mg_res.data else None
+        clue = rows[0]
+        mgs = self._rest("GET", "minigames", params={"clue_id": f"eq.{clue_id}", "select": "*"})
+        clue["minigame"] = mgs[0] if mgs else None
         return clue
 
     def create_clue_with_minigame(self, clue_data: dict[str, Any], minigame_data: dict[str, Any]) -> dict[str, Any]:
-        c_res = self.client.table("clues").insert(clue_data).execute()
-        clue = c_res.data[0]
-        mg_payload = {**minigame_data, "clue_id": clue["id"]}
-        mg_res = self.client.table("minigames").insert(mg_payload).execute()
-        clue["minigame"] = mg_res.data[0]
+        clue = self._rest("POST", "clues", json_body=clue_data)[0]
+        mg = self._rest("POST", "minigames", json_body={**minigame_data, "clue_id": clue["id"]})[0]
+        clue["minigame"] = mg
         return clue
 
     def update_clue_with_minigame(
@@ -542,93 +564,93 @@ class SupabaseRepository:
     ) -> dict[str, Any] | None:
         clean_clue = {k: v for k, v in clue_updates.items() if v is not None}
         if clean_clue:
-            self.client.table("clues").update(clean_clue).eq("id", clue_id).execute()
+            self._rest("PATCH", "clues", params={"id": f"eq.{clue_id}"}, json_body=clean_clue)
         if minigame_updates is not None:
-            existing = self.client.table("minigames").select("id").eq("clue_id", clue_id).execute()
-            if existing.data:
-                self.client.table("minigames").update(minigame_updates).eq("clue_id", clue_id).execute()
+            existing = self._rest("GET", "minigames", params={"clue_id": f"eq.{clue_id}", "select": "id"})
+            if existing:
+                self._rest("PATCH", "minigames", params={"clue_id": f"eq.{clue_id}"}, json_body=minigame_updates)
             else:
-                self.client.table("minigames").insert({**minigame_updates, "clue_id": clue_id}).execute()
+                self._rest("POST", "minigames", json_body={**minigame_updates, "clue_id": clue_id})
         return self.get_clue(clue_id)
 
     def delete_clue(self, clue_id: str) -> bool:
-        res = self.client.table("clues").delete().eq("id", clue_id).execute()
-        return bool(res.data)
+        rows = self._rest("DELETE", "clues", params={"id": f"eq.{clue_id}"})
+        return bool(rows)
 
     def get_team_progress_list(self, team_id: str) -> list[dict[str, Any]]:
-        res = self.client.table("team_progress").select("*").eq("team_id", team_id).execute()
-        return res.data or []
+        return self._rest("GET", "team_progress", params={"team_id": f"eq.{team_id}", "select": "*"})
 
     def get_progress(self, team_id: str, clue_id: str) -> dict[str, Any] | None:
-        res = (
-            self.client.table("team_progress")
-            .select("*")
-            .eq("team_id", team_id)
-            .eq("clue_id", clue_id)
-            .execute()
+        rows = self._rest(
+            "GET",
+            "team_progress",
+            params={"team_id": f"eq.{team_id}", "clue_id": f"eq.{clue_id}", "select": "*"},
         )
-        return res.data[0] if res.data else None
+        return rows[0] if rows else None
 
     def upsert_progress(self, team_id: str, clue_id: str, updates: dict[str, Any]) -> dict[str, Any]:
         existing = self.get_progress(team_id, clue_id)
         if existing:
-            res = self.client.table("team_progress").update(updates).eq("id", existing["id"]).execute()
-            return res.data[0]
+            return self._rest("PATCH", "team_progress", params={"id": f"eq.{existing['id']}"}, json_body=updates)[0]
         payload = {"team_id": team_id, "clue_id": clue_id, "unlocked_at": utc_now_iso(), **updates}
-        res = self.client.table("team_progress").insert(payload).execute()
-        return res.data[0]
+        return self._rest("POST", "team_progress", json_body=payload)[0]
 
     def create_photo_submission(self, data: dict[str, Any]) -> dict[str, Any]:
-        res = self.client.table("photo_submissions").insert(data).execute()
-        return res.data[0]
+        return self._rest("POST", "photo_submissions", json_body=data)[0]
 
     def get_latest_photo_submission(self, team_id: str, clue_id: str) -> dict[str, Any] | None:
-        res = (
-            self.client.table("photo_submissions")
-            .select("*")
-            .eq("team_id", team_id)
-            .eq("clue_id", clue_id)
-            .order("submitted_at", desc=True)
-            .limit(1)
-            .execute()
+        rows = self._rest(
+            "GET",
+            "photo_submissions",
+            params={
+                "team_id": f"eq.{team_id}",
+                "clue_id": f"eq.{clue_id}",
+                "select": "*",
+                "order": "submitted_at.desc",
+                "limit": "1",
+            },
         )
-        return res.data[0] if res.data else None
+        return rows[0] if rows else None
 
     def list_photo_submissions(self, status_filter: str | None = None) -> list[dict[str, Any]]:
-        q = self.client.table("photo_submissions").select("*").order("submitted_at", desc=True)
+        params: dict[str, str] = {"select": "*", "order": "submitted_at.desc"}
         if status_filter:
-            q = q.eq("status", status_filter)
-        return q.execute().data or []
+            params["status"] = f"eq.{status_filter}"
+        return self._rest("GET", "photo_submissions", params=params)
 
     def get_photo_submission(self, submission_id: str) -> dict[str, Any] | None:
-        res = self.client.table("photo_submissions").select("*").eq("id", submission_id).execute()
-        return res.data[0] if res.data else None
+        rows = self._rest("GET", "photo_submissions", params={"id": f"eq.{submission_id}", "select": "*"})
+        return rows[0] if rows else None
 
     def update_photo_submission(self, submission_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
-        res = self.client.table("photo_submissions").update(updates).eq("id", submission_id).execute()
-        return res.data[0] if res.data else None
+        rows = self._rest("PATCH", "photo_submissions", params={"id": f"eq.{submission_id}"}, json_body=updates)
+        return rows[0] if rows else None
 
     def create_final_accusation(self, data: dict[str, Any]) -> dict[str, Any]:
-        res = self.client.table("final_accusations").insert(data).execute()
-        return res.data[0]
+        return self._rest("POST", "final_accusations", json_body=data)[0]
 
     def get_team_accusations(self, team_id: str) -> list[dict[str, Any]]:
-        res = self.client.table("final_accusations").select("*").eq("team_id", team_id).execute()
-        return res.data or []
+        return self._rest("GET", "final_accusations", params={"team_id": f"eq.{team_id}", "select": "*"})
 
     def list_final_accusations(self) -> list[dict[str, Any]]:
-        res = self.client.table("final_accusations").select("*").order("submitted_at", desc=True).execute()
-        return res.data or []
+        return self._rest("GET", "final_accusations", params={"select": "*", "order": "submitted_at.desc"})
 
     def upload_image(self, bucket: str, filename: str, content: bytes, content_type: str) -> str:
         ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "jpg"
         path = f"{uuid.uuid4()}.{ext}"
-        self.client.storage.from_(bucket).upload(
-            path,
-            content,
-            file_options={"content-type": content_type or "image/jpeg", "upsert": "true"},
+        res = self.http.post(
+            f"/storage/v1/object/{bucket}/{path}",
+            content=content,
+            headers={
+                "apikey": self.key,
+                "Authorization": f"Bearer {self.key}",
+                "Content-Type": content_type or "image/jpeg",
+                "x-upsert": "true",
+            },
         )
-        return self.client.storage.from_(bucket).get_public_url(path)
+        if not res.is_success:
+            raise RuntimeError(f"Supabase Storage upload failed ({res.status_code}): {res.text}")
+        return f"{self.base_url}/storage/v1/object/public/{bucket}/{path}"
 
 
 _repo_instance: InMemoryRepository | SupabaseRepository | None = None
