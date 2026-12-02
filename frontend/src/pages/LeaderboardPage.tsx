@@ -53,7 +53,7 @@ export const LeaderboardPage: React.FC = () => {
             <div className="divide-y divide-white/10 sm:hidden">
               {rows.map((r) => (
                 <div
-                  key={r.team_id}
+                  key={r.team_id || `mob-${r.rank}`}
                   className={`space-y-2 p-4 ${r.is_eliminated ? "bg-[#C81D25]/10 opacity-75" : ""}`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -120,7 +120,7 @@ export const LeaderboardPage: React.FC = () => {
               <tbody className="divide-y divide-white/10">
                 {rows.map((r) => (
                   <tr
-                    key={r.team_id}
+                    key={r.team_id || `row-${r.rank}`}
                     className={r.is_eliminated ? "bg-[#C81D25]/10 opacity-70" : "hover:bg-white/[0.02]"}
                   >
                     <td className="px-4 py-3.5 font-mono-case font-bold">

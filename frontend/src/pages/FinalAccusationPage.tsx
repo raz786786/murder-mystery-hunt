@@ -122,7 +122,6 @@ export const FinalAccusationPage: React.FC<Props> = ({ bonusPoints, hasSolved, o
                 required
                 value={suspect}
                 onChange={(e) => setSuspect(e.target.value)}
-                placeholder="e.g. Chairman"
                 className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white focus:border-[#D4A359] focus:outline-none"
               />
             </div>
@@ -136,7 +135,6 @@ export const FinalAccusationPage: React.FC<Props> = ({ bonusPoints, hasSolved, o
                   required
                   value={weapon}
                   onChange={(e) => setWeapon(e.target.value)}
-                  placeholder="e.g. Poisoned Cup"
                   className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white focus:border-[#D4A359] focus:outline-none"
                 />
               </div>
@@ -149,7 +147,6 @@ export const FinalAccusationPage: React.FC<Props> = ({ bonusPoints, hasSolved, o
                   required
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
-                  placeholder="e.g. Main Lobby"
                   className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white focus:border-[#D4A359] focus:outline-none"
                 />
               </div>
@@ -162,7 +159,6 @@ export const FinalAccusationPage: React.FC<Props> = ({ bonusPoints, hasSolved, o
               <input
                 value={secretCode}
                 onChange={(e) => setSecretCode(e.target.value)}
-                placeholder="e.g. CRIMSON-7"
                 className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 font-mono-case text-sm uppercase tracking-wider text-white focus:border-[#D4A359] focus:outline-none"
               />
             </div>

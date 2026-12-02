@@ -134,10 +134,10 @@ export interface CaseboardResponse {
 
 export interface LeaderboardEntry {
   rank: number;
-  team_id: string;
+  team_id?: string;
   team_name: string;
-  username: string;
-  members: string;
+  username?: string;
+  members?: string;
   track_id?: string | null;
   track_name?: string | null;
   track_color?: string;
@@ -146,7 +146,8 @@ export interface LeaderboardEntry {
   total_clues: number;
   solved_final: boolean;
   is_eliminated: boolean;
-  last_scored_at: string | null;
+  is_self?: boolean;
+  last_scored_at?: string | null;
 }
 
 export interface EventSettings {

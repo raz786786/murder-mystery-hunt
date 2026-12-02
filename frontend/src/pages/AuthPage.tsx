@@ -122,8 +122,7 @@ export const AuthPage: React.FC = () => {
                     required
                     value={joinCode}
                     onChange={(e) => setJoinCode(e.target.value)}
-                    placeholder="e.g. NOIR2026"
-                    className="w-full rounded-xl border border-white/15 bg-black/45 py-2.5 pl-9 pr-3.5 font-mono-case text-sm uppercase tracking-wider text-white placeholder:text-white/25 focus:border-[#C81D25] focus:outline-none"
+                    className="w-full rounded-xl border border-white/15 bg-black/45 py-2.5 pl-9 pr-3.5 font-mono-case text-sm uppercase tracking-wider text-white focus:border-[#C81D25] focus:outline-none"
                   />
                 </div>
               </div>
@@ -136,8 +135,7 @@ export const AuthPage: React.FC = () => {
                   required
                   value={teamName}
                   onChange={(e) => setTeamName(e.target.value)}
-                  placeholder="e.g. Baker Street Irregulars"
-                  className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-sm text-white placeholder:text-white/25 focus:border-[#C81D25] focus:outline-none"
+                  className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-sm text-white focus:border-[#C81D25] focus:outline-none"
                 />
               </div>
 
@@ -148,8 +146,7 @@ export const AuthPage: React.FC = () => {
                 <input
                   value={members}
                   onChange={(e) => setMembers(e.target.value)}
-                  placeholder="e.g. Ali, Sara, Hamza"
-                  className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-sm text-white placeholder:text-white/25 focus:border-[#C81D25] focus:outline-none"
+                  className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-sm text-white focus:border-[#C81D25] focus:outline-none"
                 />
               </div>
             </>
@@ -161,10 +158,10 @@ export const AuthPage: React.FC = () => {
             </label>
             <input
               required
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder={mode === "login" ? "Team username or admin" : "Choose a login handle"}
-              className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-sm text-white placeholder:text-white/25 focus:border-[#C81D25] focus:outline-none"
+              className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-sm text-white focus:border-[#C81D25] focus:outline-none"
             />
           </div>
 
@@ -178,8 +175,7 @@ export const AuthPage: React.FC = () => {
               autoComplete={mode === "login" ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-sm text-white placeholder:text-white/25 focus:border-[#C81D25] focus:outline-none"
+              className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 text-sm text-white focus:border-[#C81D25] focus:outline-none"
             />
           </div>
 
@@ -193,8 +189,7 @@ export const AuthPage: React.FC = () => {
                 autoComplete="one-time-code"
                 value={mfaCode}
                 onChange={(e) => setMfaCode(e.target.value)}
-                placeholder="Enter 2FA code if signing in as Admin"
-                className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 font-mono-case text-sm text-white placeholder:text-white/25 focus:border-[#C81D25] focus:outline-none"
+                className="w-full rounded-xl border border-white/15 bg-black/45 px-3.5 py-2.5 font-mono-case text-sm text-white focus:border-[#C81D25] focus:outline-none"
               />
             </div>
           )}

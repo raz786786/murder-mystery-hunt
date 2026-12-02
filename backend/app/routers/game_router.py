@@ -391,8 +391,10 @@ def submit_final_accusation(
 
 
 @router.get("/leaderboard")
-def get_leaderboard(_payload: dict[str, Any] = Depends(get_current_user_payload)):
+def get_leaderboard(payload: dict[str, Any] = Depends(get_current_user_payload)):
     repo = get_repo()
+    viewer_id = payload.get("sub")
+    is_admin = payload.get("role") == "admin"
     teams = repo.list_teams()
     tracks_by_id = {tr["id"]: tr for tr in repo.list_tracks()}
     all_clues = repo.list_clues()
@@ -409,22 +411,23 @@ def get_leaderboard(_payload: dict[str, Any] = Depends(get_current_user_payload)
         completed = sum(1 for p in prog if p.get("completed_at") and p["clue_id"] in track_clue_ids)
         accusations = repo.get_team_accusations(t["id"])
         solved_final = any(a.get("is_correct") for a in accusations)
-        rows.append(
-            {
-                "rank": idx,
-                "team_id": t["id"],
-                "team_name": t["team_name"] or t["username"],
-                "username": t["username"],
-                "members": t.get("members", ""),
-                "track_id": tid,
-                "track_name": track_obj["name"] if track_obj else None,
-                "track_color": track_obj["color"] if track_obj else "#D4A359",
-                "total_points": t["total_points"],
-                "completed_clues": completed,
-                "total_clues": len(track_clue_ids),
-                "solved_final": solved_final,
-                "is_eliminated": t["is_eliminated"],
-                "last_scored_at": t.get("last_scored_at"),
-            }
-        )
+        is_self = t["id"] == viewer_id
+        # Strictly isolate private team fields (username, members, internal UUID) from other teams
+        row: dict[str, Any] = {
+            "rank": idx,
+            "team_name": t["team_name"] or f"Squad #{idx}",
+            "track_name": track_obj["name"] if track_obj else None,
+            "track_color": track_obj["color"] if track_obj else "#D4A359",
+            "total_points": t["total_points"],
+            "completed_clues": completed,
+            "total_clues": len(track_clue_ids),
+            "solved_final": solved_final,
+            "is_eliminated": t["is_eliminated"],
+            "is_self": is_self,
+        }
+        if is_admin or is_self:
+            row["team_id"] = t["id"]
+            row["username"] = t["username"]
+            row["members"] = t.get("members", "")
+        rows.append(row)
     return {"leaderboard": rows}

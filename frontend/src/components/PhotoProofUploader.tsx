@@ -86,13 +86,17 @@ export const PhotoProofUploader: React.FC<Props> = ({ prompt, latestPhoto, uploa
         <input type="file" accept="image/*" capture="environment" onChange={handleFile} className="hidden" />
       </label>
 
-      <input
-        type="text"
-        value={caption}
-        onChange={(e) => setCaption(e.target.value)}
-        placeholder="Optional note for organizers (e.g. 'Team Alpha with Prof. Khan!')"
-        className="w-full rounded-lg border border-white/15 bg-black/40 px-3.5 py-2.5 text-xs text-white placeholder:text-white/30 focus:border-[#D4A359] focus:outline-none"
-      />
+      <div>
+        <label className="mb-1 block font-mono-case text-[10px] uppercase tracking-wider text-[#9E9688]">
+          Optional Note for Organizers
+        </label>
+        <input
+          type="text"
+          value={caption}
+          onChange={(e) => setCaption(e.target.value)}
+          className="w-full rounded-lg border border-white/15 bg-black/40 px-3.5 py-2.5 text-xs text-white focus:border-[#D4A359] focus:outline-none"
+        />
+      </div>
 
       <button
         type="button"

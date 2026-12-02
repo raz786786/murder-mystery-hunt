@@ -69,10 +69,20 @@ def get_current_user_payload(
 def require_admin(payload: dict[str, Any] = Depends(get_current_user_payload)) -> dict[str, Any]:
     if payload.get("role") != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin clearance required.")
+    from app.database import get_repo
+
+    user = get_repo().get_user_by_id(payload["sub"])
+    if not user or user.get("role") != "admin":
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin clearance required.")
     return payload
 
 
 def require_team(payload: dict[str, Any] = Depends(get_current_user_payload)) -> dict[str, Any]:
     if payload.get("role") != "team":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Team account required.")
+    from app.database import get_repo
+
+    user = get_repo().get_user_by_id(payload["sub"])
+    if not user or user.get("role") != "team":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account no longer active.")
     return payload

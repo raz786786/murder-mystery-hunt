@@ -144,3 +144,49 @@ def test_admin_workflow_status_and_question_bank():
     assert bank.status_code == 200
     assert len(bank.json()["trivia"]) >= 18
     assert len(bank.json()["personalities"]) >= 12
+
+
+def test_team_cannot_access_admin_or_other_teams_private_data():
+    t1 = client.post(
+        "/api/auth/register",
+        json={"username": "secret_handle_1", "password": "pw1234", "team_name": "Squad One", "members": "Alice, Bob", "join_code": "NOIR2026"},
+    ).json()
+    t2 = client.post(
+        "/api/auth/register",
+        json={"username": "secret_handle_2", "password": "pw1234", "team_name": "Squad Two", "members": "Charlie, Dana", "join_code": "NOIR2026"},
+    ).json()
+
+    t1_headers = {"Authorization": f"Bearer {t1['access_token']}"}
+
+    # 1. Team 1 is blocked (403) from ALL admin endpoints
+    for admin_url in [
+        "/api/admin/overview",
+        "/api/admin/teams",
+        "/api/admin/submissions",
+        "/api/admin/clues",
+        "/api/admin/tracks",
+        "/api/admin/workflow-status",
+        "/api/admin/question-bank",
+        "/api/admin/settings",
+    ]:
+        res = client.get(admin_url, headers=t1_headers)
+        assert res.status_code == 403, f"Expected 403 on {admin_url}, got {res.status_code}"
+
+    # 2. Leaderboard hides other teams' private username, members, and internal team_id
+    lb = client.get("/api/game/leaderboard", headers=t1_headers).json()["leaderboard"]
+    other_rows = [r for r in lb if not r["is_self"]]
+    assert len(other_rows) == 1
+    assert "username" not in other_rows[0]
+    assert "members" not in other_rows[0]
+    assert "team_id" not in other_rows[0]
+
+    # 3. Team 1 cannot skip ahead to Clue #2 before solving Clue #1
+    b1 = client.get("/api/game/caseboard", headers=t1_headers).json()
+    clue2_id = b1["clues"][1]["id"]
+    skip_attempt = client.post(
+        f"/api/game/clues/{clue2_id}/submit-minigame",
+        headers=t1_headers,
+        json={"selected_ids": ["p1", "p3"]},
+    )
+    assert skip_attempt.status_code == 403
+

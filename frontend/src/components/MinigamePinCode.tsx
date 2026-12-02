@@ -45,8 +45,7 @@ export const MinigamePinCode: React.FC<Props> = ({ minigame, facultyHint, submit
           type="text"
           value={pin}
           onChange={(e) => setPin(e.target.value)}
-          placeholder="e.g. 4829"
-          className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 font-mono-case text-lg tracking-[0.25em] text-white placeholder:tracking-normal placeholder:text-white/25 focus:border-[#C81D25] focus:outline-none"
+          className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-3 font-mono-case text-lg tracking-[0.25em] text-white focus:border-[#C81D25] focus:outline-none"
         />
       </div>
 
