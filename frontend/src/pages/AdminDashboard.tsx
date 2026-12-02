@@ -10,6 +10,7 @@ import {
   Database,
   Gavel,
   GitBranch,
+  Lock,
   Pencil,
   Plus,
   RefreshCw,
@@ -17,6 +18,7 @@ import {
   Save,
   Settings,
   Trash2,
+  Unlock,
   Upload,
   Users,
   XCircle,
@@ -412,6 +414,36 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const handleUnlockAllTeams = async () => {
+    try {
+      const res = await api.adminUnlockAllTeams();
+      notify(`Main game UNLOCKED for all ${res.unlocked_teams} active squad(s)! Speed timers started.`);
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const handleLockAllTeams = async () => {
+    try {
+      const res = await api.adminLockAllTeams();
+      notify(`Cases CLOSED for all ${res.locked_teams} squad(s) until you unlock them.`);
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
+  const handleToggleTeamUnlock = async (teamId: string, unlock: boolean) => {
+    try {
+      await api.adminToggleTeamUnlock(teamId, unlock);
+      notify(unlock ? "Cases unlocked for this squad!" : "Cases closed for this squad.");
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
   const selectedTrack = tracks.find((t) => t.id === selectedTrackId) || tracks[0];
   const visibleClues = selectedTrack
     ? clues.filter((c) => c.track_id === selectedTrack.id)
@@ -419,6 +451,51 @@ export const AdminDashboard: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      {/* Main Game Gate Control Banner (Unlock/Lock All Teams) */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-4 rounded-2xl border p-4 sm:p-5 ${
+          settingsForm?.is_active
+            ? "border-emerald-500/40 bg-emerald-500/10"
+            : "border-[#D4A359]/45 bg-[#D4A359]/10"
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          {settingsForm?.is_active ? (
+            <Unlock className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
+          ) : (
+            <Lock className="mt-0.5 h-5 w-5 shrink-0 text-[#D4A359]" />
+          )}
+          <div>
+            <div className="font-mono-case text-xs font-bold uppercase tracking-wider text-white">
+              {settingsForm?.is_active
+                ? "MAIN GAME LIVE — CASES OPEN FOR ALL SQUADS"
+                : "EVENT STANDBY — CASES CLOSED FOR PLAYERS"}
+            </div>
+            <p className="mt-0.5 text-xs text-[#D4C9B8]">
+              {settingsForm?.is_active
+                ? "Teams can access their clues and submit answers. Lock anytime to pause or seal cases."
+                : "Players see 'Cases Sealed' until you click Unlock All Teams below (or unlock an individual squad in the Squads tab)."}
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={handleUnlockAllTeams}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 font-mono-case text-xs font-bold uppercase text-white transition hover:bg-emerald-500"
+          >
+            <Unlock className="h-3.5 w-3.5" /> Unlock Game for All Teams
+          </button>
+          <button
+            type="button"
+            onClick={handleLockAllTeams}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C81D25]/60 bg-[#C81D25]/20 px-4 py-2 font-mono-case text-xs font-bold uppercase text-[#FFD4D6] transition hover:bg-[#C81D25]/35"
+          >
+            <Lock className="h-3.5 w-3.5" /> Lock All Cases
+          </button>
+        </div>
+      </div>
+
       {/* Top KPI Bar */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         {[
@@ -1429,13 +1506,16 @@ export const AdminDashboard: React.FC = () => {
                   <th className="px-4 py-3">Rank</th>
                   <th className="px-4 py-3">Squad</th>
                   <th className="px-4 py-3">Assigned Track</th>
+                  <th className="px-4 py-3">Case Access</th>
                   <th className="px-4 py-3">Progress</th>
                   <th className="px-4 py-3">Points</th>
                   <th className="px-4 py-3 text-right">Elimination Control</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/10">
-                {teams.map((t) => (
+                {teams.map((t) => {
+                  const isOpen = Boolean(settingsForm?.is_active || t.game_unlocked);
+                  return (
                   <tr key={t.id} className={t.is_eliminated ? "bg-[#C81D25]/10" : ""}>
                     <td className="px-4 py-3 font-mono-case text-xs font-bold text-[#D4A359]">
                       #{t.rank}
@@ -1459,6 +1539,31 @@ export const AdminDashboard: React.FC = () => {
                         ))}
                       </select>
                     </td>
+                    <td className="px-4 py-3">
+                      {isOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTeamUnlock(t.id, false)}
+                          disabled={Boolean(settingsForm?.is_active)}
+                          title={
+                            settingsForm?.is_active
+                              ? "Global game is LIVE for all teams (click Lock All Cases above to manage per-team)"
+                              : "Close cases for this squad"
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-60"
+                        >
+                          <Unlock className="h-3.5 w-3.5" /> Unlocked
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTeamUnlock(t.id, true)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#D4A359]/60 bg-[#D4A359]/15 px-2.5 py-1 text-xs font-semibold text-[#F4D08C] hover:bg-[#D4A359]/25"
+                        >
+                          <Lock className="h-3.5 w-3.5" /> Unlock Team
+                        </button>
+                      )}
+                    </td>
                     <td className="px-4 py-3 font-mono-case text-xs text-[#D4C9B8]">
                       {t.completed_clues} / {t.total_clues}
                     </td>
@@ -1481,10 +1586,11 @@ export const AdminDashboard: React.FC = () => {
                       )}
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
                 {teams.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="p-8 text-center text-xs text-[#9E9688]">
+                    <td colSpan={7} className="p-8 text-center text-xs text-[#9E9688]">
                       No teams registered yet. Share your Event Join Code ({settingsForm?.join_code})!
                     </td>
                   </tr>

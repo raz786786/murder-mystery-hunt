@@ -463,6 +463,7 @@ class InMemoryRepository:
             "team_name": data.get("team_name"),
             "members": data.get("members", ""),
             "track_id": data.get("track_id"),
+            "game_unlocked": data.get("game_unlocked", False),
             "total_points": 0,
             "is_eliminated": False,
             "eliminated_at": None,

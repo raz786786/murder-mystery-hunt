@@ -26,6 +26,7 @@ def _public_user(user: dict[str, Any], repo=None) -> dict[str, Any]:
         "members": user.get("members", ""),
         "track_id": track_id,
         "track_name": track_name,
+        "game_unlocked": user.get("game_unlocked", False),
         "total_points": user.get("total_points", 0),
         "is_eliminated": user.get("is_eliminated", False),
         "eliminated_at": user.get("eliminated_at"),
@@ -79,10 +80,11 @@ def register_team(req: TeamRegisterRequest):
         }
     )
 
-    # Unlock Clue #1 of the team's assigned track immediately on registration
-    clues = repo.list_clues(track_id=assigned_track_id)
-    if clues:
-        repo.upsert_progress(user["id"], clues[0]["id"], {"unlocked_at": utc_now_iso()})
+    # Unlock Clue #1 immediately only if the event is already open
+    if cfg.get("is_active", False):
+        clues = repo.list_clues(track_id=assigned_track_id)
+        if clues:
+            repo.upsert_progress(user["id"], clues[0]["id"], {"unlocked_at": utc_now_iso()})
 
     token = create_access_token(user)
     return AuthResponse(access_token=token, user=_public_user(user, repo))
@@ -110,16 +112,18 @@ def login(req: LoginRequest):
                 detail="Admin MFA code required or invalid.",
             )
 
-    # Ensure a team always has a track and Clue #1 unlocked
+    # Ensure a team always has a track; unlock Clue #1 only if event/team is unlocked
     if user["role"] == "team":
         track_id = user.get("track_id")
         if not track_id:
             track_id = repo.pick_next_round_robin_track_id()
             if track_id:
                 user = repo.update_user(user["id"], {"track_id": track_id}) or user
-        clues = repo.list_clues(track_id=track_id)
-        if clues and not repo.get_progress(user["id"], clues[0]["id"]):
-            repo.upsert_progress(user["id"], clues[0]["id"], {"unlocked_at": utc_now_iso()})
+        cfg = repo.get_event_settings()
+        if cfg.get("is_active", False) or user.get("game_unlocked", False):
+            clues = repo.list_clues(track_id=track_id)
+            if clues and not repo.get_progress(user["id"], clues[0]["id"]):
+                repo.upsert_progress(user["id"], clues[0]["id"], {"unlocked_at": utc_now_iso()})
 
     token = create_access_token(user)
     return AuthResponse(access_token=token, user=_public_user(user, repo))

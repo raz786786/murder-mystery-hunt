@@ -10,6 +10,10 @@ from app.security import rate_limit, validate_image_upload
 router = APIRouter(prefix="/api/game", tags=["game"])
 
 
+def _is_game_open_for_team(cfg: dict[str, Any], team: dict[str, Any]) -> bool:
+    return bool(cfg.get("is_active", False) or team.get("game_unlocked", False))
+
+
 def _ensure_active_team(repo, team_id: str) -> dict[str, Any]:
     team = repo.get_user_by_id(team_id)
     if not team:
@@ -20,10 +24,10 @@ def _ensure_active_team(repo, team_id: str) -> dict[str, Any]:
             detail="Your team has been eliminated from the investigation.",
         )
     cfg = repo.get_event_settings()
-    if not cfg.get("is_active", True):
+    if not _is_game_open_for_team(cfg, team):
         raise HTTPException(
             status_code=status.HTTP_423_LOCKED,
-            detail="The investigation is currently paused by the organizers.",
+            detail="Cases are currently closed. Please wait for the organizers to unlock the game.",
         )
     return team
 
@@ -56,6 +60,36 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
     track = repo.get_track(track_id) if track_id else None
     cfg = repo.get_event_settings()
     clues = repo.list_clues(track_id=track_id)
+    cases_locked = not _is_game_open_for_team(cfg, team)
+
+    if cases_locked:
+        return {
+            "event": {
+                "event_title": cfg["event_title"],
+                "event_subtitle": cfg["event_subtitle"],
+                "is_active": cfg["is_active"],
+                "final_bonus_points": cfg["final_bonus_points"],
+            },
+            "team": {
+                "id": team["id"],
+                "username": team["username"],
+                "team_name": team["team_name"],
+                "members": team.get("members", ""),
+                "track_id": track_id,
+                "track_name": track["name"] if track else None,
+                "game_unlocked": team.get("game_unlocked", False),
+                "total_points": team["total_points"],
+                "is_eliminated": team["is_eliminated"],
+            },
+            "track": track,
+            "cases_locked": True,
+            "clues": [],
+            "completed_count": 0,
+            "total_clues": len(clues),
+            "final_unlocked": False,
+            "has_solved_final": False,
+            "accusations": [],
+        }
 
     # Ensure first clue of this track is unlocked if clues exist
     if clues and not repo.get_progress(team_id, clues[0]["id"]):
@@ -136,10 +170,12 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
             "members": team.get("members", ""),
             "track_id": track_id,
             "track_name": track["name"] if track else None,
+            "game_unlocked": team.get("game_unlocked", False),
             "total_points": team["total_points"],
             "is_eliminated": team["is_eliminated"],
         },
         "track": track,
+        "cases_locked": False,
         "clues": case_files,
         "completed_count": completed_count,
         "total_clues": len(clues),

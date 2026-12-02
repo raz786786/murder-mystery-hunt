@@ -74,6 +74,50 @@ export const TeamDashboard: React.FC<Props> = ({ onOpenLeaderboard }) => {
     );
   }
 
+  if (board.cases_locked) {
+    return (
+      <div className="mx-auto mt-8 max-w-xl rounded-2xl border border-[#D4A359]/35 bg-[#12141C]/95 p-7 text-center shadow-2xl sm:p-10">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-[#D4A359]/50 bg-[#D4A359]/10 text-[#D4A359]">
+          <Lock className="h-8 w-8" />
+        </div>
+        <div className="stamp-badge mb-2 inline-block rounded border border-[#D4A359]/50 bg-[#D4A359]/10 px-3 py-1 text-[11px] font-bold text-[#E8C688]">
+          CASES SEALED — STANDBY MODE
+        </div>
+        <h2 className="font-display text-2xl font-extrabold text-white sm:text-3xl">
+          {board.event.event_title}
+        </h2>
+        <p className="mt-3 text-sm leading-relaxed text-[#C8C0B0]">
+          Welcome, <strong className="text-white">{board.team.team_name || board.team.username}</strong>! Your
+          squad is registered and ready. All case files remain closed until the organizers unlock the main game
+          when the event begins.
+        </p>
+
+        {board.track && (
+          <div className="mt-5 inline-flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-4 py-2 text-xs text-[#E8DFCA]">
+            <span
+              className="h-2.5 w-2.5 rounded-full"
+              style={{ backgroundColor: board.track.color || "#C81D25" }}
+            />
+            <span>Assigned Trail: <strong>{board.track.name}</strong> ({board.total_clues} case files)</span>
+          </div>
+        )}
+
+        <div className="mt-6 flex flex-col items-center gap-3">
+          <button
+            onClick={loadBoard}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#D4A359] px-5 py-2.5 font-mono-case text-xs font-bold uppercase tracking-wider text-[#090A0F] transition hover:bg-[#E4B870]"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Check If Cases Are Unlocked
+          </button>
+          <span className="font-mono-case text-[10px] text-[#9E9688]">
+            Auto-checking every 10 seconds — your cases will open automatically!
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   if (showFinal) {
     return (
       <FinalAccusationPage

@@ -217,3 +217,55 @@ def test_multi_track_round_robin_and_admin_workflow():
     assert upd_clue.json()["clue"]["title"] == "Updated Rooftop Clue"
     assert upd_clue.json()["clue"]["location_hint"] == "Rooftop Helipad"
 
+
+def test_cases_locked_until_admin_unlocks_team_or_all():
+    admin_token = _login(settings.ADMIN_USERNAME, settings.ADMIN_PASSWORD)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # 1. Admin locks cases for all teams before the event starts
+    lock_res = client.post("/api/admin/game/lock-all", headers=admin_headers)
+    assert lock_res.status_code == 200
+    assert lock_res.json()["is_active"] is False
+
+    # 2. Two teams register while event is locked
+    t1 = client.post(
+        "/api/auth/register",
+        json={"username": "early1", "password": "pw1234", "team_name": "Early Squad 1", "join_code": "NOIR2026"},
+    ).json()
+    t2 = client.post(
+        "/api/auth/register",
+        json={"username": "early2", "password": "pw1234", "team_name": "Early Squad 2", "join_code": "NOIR2026"},
+    ).json()
+
+    # Both teams see cases_locked=True and empty clues list
+    b1 = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t1['access_token']}"}).json()
+    b2 = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t2['access_token']}"}).json()
+    assert b1["cases_locked"] is True
+    assert b1["clues"] == []
+    assert b2["cases_locked"] is True
+
+    # 3. Admin unlocks ONLY Team 1
+    u1 = client.patch(
+        f"/api/admin/teams/{t1['user']['id']}/unlock",
+        headers=admin_headers,
+        json={"game_unlocked": True},
+    )
+    assert u1.status_code == 200
+
+    b1_after = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t1['access_token']}"}).json()
+    b2_after = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t2['access_token']}"}).json()
+    assert b1_after["cases_locked"] is False
+    assert len(b1_after["clues"]) == 4
+    assert b2_after["cases_locked"] is True  # Team 2 is still locked!
+
+    # 4. Admin clicks "Unlock Game for All Teams" -> Team 2 is now unlocked too!
+    unlock_all = client.post("/api/admin/game/unlock-all", headers=admin_headers)
+    assert unlock_all.status_code == 200
+    assert unlock_all.json()["is_active"] is True
+
+    b2_open = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t2['access_token']}"}).json()
+    assert b2_open["cases_locked"] is False
+    assert len(b2_open["clues"]) == 4
+    assert b2_open["clues"][0]["status"] == "active"
+
+

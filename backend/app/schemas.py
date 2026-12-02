@@ -60,6 +60,10 @@ class EliminateTeamRequest(BaseModel):
     is_eliminated: bool
 
 
+class TeamGameLockRequest(BaseModel):
+    game_unlocked: bool
+
+
 class TrackCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=80)
     description: str = Field(default="", max_length=300)

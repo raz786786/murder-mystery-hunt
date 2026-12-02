@@ -145,6 +145,22 @@ export const api = {
       body: JSON.stringify({ is_eliminated }),
     }),
 
+  adminToggleTeamUnlock: (teamId: string, game_unlocked: boolean) =>
+    request<{ team: any }>(`/api/admin/teams/${teamId}/unlock`, {
+      method: "PATCH",
+      body: JSON.stringify({ game_unlocked }),
+    }),
+
+  adminUnlockAllTeams: () =>
+    request<{ is_active: boolean; unlocked_teams: number }>("/api/admin/game/unlock-all", {
+      method: "POST",
+    }),
+
+  adminLockAllTeams: () =>
+    request<{ is_active: boolean; locked_teams: number }>("/api/admin/game/lock-all", {
+      method: "POST",
+    }),
+
   adminUpdateSettings: (payload: any) =>
     request<{ settings: any }>("/api/admin/settings", { method: "PATCH", body: JSON.stringify(payload) }),
 

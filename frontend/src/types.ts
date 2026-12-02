@@ -18,6 +18,7 @@ export interface User {
   members?: string;
   track_id?: string | null;
   track_name?: string | null;
+  game_unlocked?: boolean;
   total_points: number;
   is_eliminated: boolean;
   eliminated_at?: string | null;
@@ -113,6 +114,7 @@ export interface CaseboardResponse {
   };
   team: User;
   track?: Track | null;
+  cases_locked?: boolean;
   clues: CaseClue[];
   completed_count: number;
   total_clues: number;

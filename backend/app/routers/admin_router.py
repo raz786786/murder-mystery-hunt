@@ -14,6 +14,7 @@ from app.schemas import (
     EliminateTeamRequest,
     EventSettingsUpdateRequest,
     ReviewPhotoRequest,
+    TeamGameLockRequest,
     TrackCloneRequest,
     TrackCreateRequest,
     TrackUpdateRequest,
@@ -429,6 +430,7 @@ def admin_list_teams(_admin: dict[str, Any] = Depends(require_admin)):
                 "track_id": tid,
                 "track_name": track_obj["name"] if track_obj else None,
                 "track_color": track_obj["color"] if track_obj else "#D4A359",
+                "game_unlocked": t.get("game_unlocked", False),
                 "total_points": t["total_points"],
                 "completed_clues": completed,
                 "total_clues": len(track_clue_ids),
@@ -482,6 +484,65 @@ def admin_toggle_eliminate_team(
         },
     )
     return {"team": updated}
+
+
+@router.patch("/teams/{team_id}/unlock")
+def admin_toggle_team_game_unlock(
+    team_id: str,
+    req: TeamGameLockRequest,
+    _admin: dict[str, Any] = Depends(require_admin),
+):
+    repo = get_repo()
+    team = repo.get_user_by_id(team_id)
+    if not team or team["role"] != "team":
+        raise HTTPException(status_code=404, detail="Team not found.")
+
+    now_iso = utc_now_iso()
+    updated = repo.update_user(team_id, {"game_unlocked": req.game_unlocked})
+
+    # When unlocking a team, ensure Clue #1 of their track starts with a fresh timer if not yet solved
+    if req.game_unlocked:
+        clues = repo.list_clues(track_id=team.get("track_id"))
+        if clues:
+            existing = repo.get_progress(team_id, clues[0]["id"])
+            if not existing or not existing.get("minigame_solved_at"):
+                repo.upsert_progress(team_id, clues[0]["id"], {"unlocked_at": now_iso})
+
+    return {"team": updated}
+
+
+@router.post("/game/unlock-all")
+def admin_unlock_game_for_all(_admin: dict[str, Any] = Depends(require_admin)):
+    """Open the main game for ALL registered teams and start Clue #1 timers fairly."""
+    repo = get_repo()
+    now_iso = utc_now_iso()
+    cfg = repo.update_event_settings({"is_active": True})
+    teams = repo.list_teams()
+    unlocked_count = 0
+
+    for t in teams:
+        if t.get("is_eliminated"):
+            continue
+        repo.update_user(t["id"], {"game_unlocked": True})
+        unlocked_count += 1
+        clues = repo.list_clues(track_id=t.get("track_id"))
+        if clues:
+            existing = repo.get_progress(t["id"], clues[0]["id"])
+            if not existing or not existing.get("minigame_solved_at"):
+                repo.upsert_progress(t["id"], clues[0]["id"], {"unlocked_at": now_iso})
+
+    return {"is_active": True, "unlocked_teams": unlocked_count, "settings": cfg}
+
+
+@router.post("/game/lock-all")
+def admin_lock_game_for_all(_admin: dict[str, Any] = Depends(require_admin)):
+    """Close cases for ALL teams until Admin unlocks them again."""
+    repo = get_repo()
+    cfg = repo.update_event_settings({"is_active": False})
+    teams = repo.list_teams()
+    for t in teams:
+        repo.update_user(t["id"], {"game_unlocked": False})
+    return {"is_active": False, "locked_teams": len(teams), "settings": cfg}
 
 
 # ---------- Event Settings & Accusations ----------
