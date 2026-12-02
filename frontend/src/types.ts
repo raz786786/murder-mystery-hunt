@@ -120,6 +120,12 @@ export interface CaseboardResponse {
   total_clues: number;
   final_unlocked: boolean;
   has_solved_final: boolean;
+  final_twist?: {
+    headline: string;
+    paragraphs: string[];
+    mastermind: string;
+    victory_phrase: string;
+  } | null;
   accusations: Array<{
     id: string;
     suspect: string;

@@ -1147,7 +1147,7 @@ export const AdminDashboard: React.FC = () => {
                     <input
                       value={pinHint}
                       onChange={(e) => setPinHint(e.target.value)}
-                      placeholder="Hint (e.g. Ask Faculty Witness in Room 204)"
+                      placeholder="Optional hint for teams"
                       className="rounded-lg border border-white/15 bg-black/50 px-3 py-2 text-xs text-white"
                     />
                   </div>

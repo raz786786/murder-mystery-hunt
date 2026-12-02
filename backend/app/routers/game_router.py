@@ -43,6 +43,19 @@ def _unlock_next_clue_if_any(repo, team_id: str, completed_clue_id: str, track_i
     return None
 
 
+def _build_final_twist_payload(cfg: dict[str, Any]) -> dict[str, Any]:
+    """Server-side final reveal returned ONLY after a team solves the Final Accusation."""
+    return {
+        "headline": "Correct. You solved the case exactly as the murderer wanted.",
+        "paragraphs": [
+            f"You accused {cfg['final_suspect']}. You identified the {cfg['final_weapon']}. You found the {cfg['final_location']}. You cracked {cfg['final_secret_code']}. Every answer is correct — but you did not solve the murder. You completed it.",
+            f"{cfg['final_suspect']} was never poisoned — the cup held colored water and the collapse was staged to expose {cfg['final_secret_code']}. The real mastermind knew about the hunt, controlled the routes, and manipulated you from the start.",
+        ],
+        "mastermind": "The real mastermind is the Faculty Witness.",
+        "victory_phrase": "THE WITNESS WROTE THE CRIME.",
+    }
+
+
 @router.get("/caseboard")
 def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
     repo = get_repo()
@@ -181,6 +194,7 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
         "total_clues": len(clues),
         "final_unlocked": final_unlocked,
         "has_solved_final": has_solved_final,
+        "final_twist": _build_final_twist_payload(cfg) if has_solved_final else None,
         "accusations": accusations,
     }
 
@@ -382,10 +396,11 @@ def submit_final_accusation(
         "is_correct": is_correct,
         "points_awarded": points_awarded,
         "message": (
-            f"CASE SOLVED! You unmasked {cfg['final_suspect']} and earned +{points_awarded} bonus points!"
+            f"CASE SOLVED! You earned +{points_awarded} bonus points!"
             if is_correct
             else "Your deduction doesn't match all the evidence. Review your unlocked case files and try again."
         ),
+        "final_twist": _build_final_twist_payload(cfg) if is_correct else None,
         "accusation": record,
     }
 

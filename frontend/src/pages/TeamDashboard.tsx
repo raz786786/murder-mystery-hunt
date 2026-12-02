@@ -123,6 +123,7 @@ export const TeamDashboard: React.FC<Props> = ({ onOpenLeaderboard }) => {
       <FinalAccusationPage
         bonusPoints={board.event.final_bonus_points}
         hasSolved={board.has_solved_final}
+        finalTwist={board.final_twist || null}
         onBack={() => setShowFinal(false)}
         onRefresh={loadBoard}
       />

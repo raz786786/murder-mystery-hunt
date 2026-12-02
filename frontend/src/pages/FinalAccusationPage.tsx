@@ -2,14 +2,28 @@ import React, { useState } from "react";
 import { ArrowLeft, Award, Gavel, Sparkles } from "lucide-react";
 import { api } from "../api/client";
 
+interface FinalTwist {
+  headline: string;
+  paragraphs: string[];
+  mastermind: string;
+  victory_phrase: string;
+}
+
 interface Props {
   bonusPoints: number;
   hasSolved: boolean;
+  finalTwist: FinalTwist | null;
   onBack: () => void;
   onRefresh: () => Promise<void>;
 }
 
-export const FinalAccusationPage: React.FC<Props> = ({ bonusPoints, hasSolved, onBack, onRefresh }) => {
+export const FinalAccusationPage: React.FC<Props> = ({
+  bonusPoints,
+  hasSolved,
+  finalTwist,
+  onBack,
+  onRefresh,
+}) => {
   const [suspect, setSuspect] = useState("");
   const [weapon, setWeapon] = useState("");
   const [location, setLocation] = useState("");
@@ -67,38 +81,32 @@ export const FinalAccusationPage: React.FC<Props> = ({ bonusPoints, hasSolved, o
             <div className="text-center">
               <Award className="mx-auto mb-2 h-10 w-10 text-[#D4A359]" />
               <div className="stamp-badge inline-block rounded border border-[#C81D25] bg-[#C81D25]/20 px-3 py-1 text-[10px] font-bold text-[#FF8A8E]">
-                FINAL TWIST UNLOCKED — READ ALOUD AT CPED BACKSIDE
+                FINAL REVEAL UNLOCKED
               </div>
               <h3 className="font-display mt-2 text-2xl font-extrabold text-white">
-                "Correct. You solved the case exactly as the murderer wanted."
+                {finalTwist?.headline || "CASE SOLVED!"}
               </h3>
             </div>
 
-            <div className="space-y-2.5 border-y border-white/10 py-4 text-xs leading-relaxed text-[#E8DFCA] sm:text-sm">
-              <p>
-                You accused <strong>Chairman</strong>. You identified the <strong>Poisoned Cup</strong>.
-                You found the <strong>Main Lobby</strong>. You cracked <strong>CRIMSON-7</strong>. Every
-                answer is correct — <em>but you did not solve the murder. You completed it.</em>
-              </p>
-              <p>
-                Chairman was never poisoned — the cup held colored water. He staged his own collapse to
-                expose <strong>CRIMSON-7</strong>. The real mastermind knew about the hunt, gave you PIN{" "}
-                <strong className="font-mono-case text-[#D4A359]">4829</strong>, controlled the routes, and
-                manipulated you from 11:30 AM.
-              </p>
-              <p className="font-semibold text-[#FF8A8E]">
-                The real mastermind is the Faculty Witness.
-              </p>
-            </div>
+            {finalTwist && (
+              <>
+                <div className="space-y-2.5 border-y border-white/10 py-4 text-xs leading-relaxed text-[#E8DFCA] sm:text-sm">
+                  {finalTwist.paragraphs.map((p, idx) => (
+                    <p key={idx}>{p}</p>
+                  ))}
+                  <p className="font-semibold text-[#FF8A8E]">{finalTwist.mastermind}</p>
+                </div>
 
-            <div className="rounded-xl border border-emerald-500/50 bg-emerald-500/15 p-4 text-center">
-              <div className="font-mono-case text-[10px] uppercase tracking-widest text-emerald-300">
-                Shout this line at CPED Backside to claim victory!
-              </div>
-              <div className="font-display mt-1 text-lg font-extrabold tracking-wide text-white sm:text-xl">
-                "THE WITNESS WROTE THE CRIME."
-              </div>
-            </div>
+                <div className="rounded-xl border border-emerald-500/50 bg-emerald-500/15 p-4 text-center">
+                  <div className="font-mono-case text-[10px] uppercase tracking-widest text-emerald-300">
+                    Read aloud at the final checkpoint to claim victory
+                  </div>
+                  <div className="font-display mt-1 text-lg font-extrabold tracking-wide text-white sm:text-xl">
+                    "{finalTwist.victory_phrase}"
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-4">
