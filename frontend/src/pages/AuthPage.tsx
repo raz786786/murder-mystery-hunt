@@ -84,7 +84,7 @@ export const AuthPage: React.FC = () => {
             }`}
           >
             <LogIn className="h-4 w-4" />
-            Team / Admin Login
+            Login
           </button>
           <button
             type="button"
@@ -209,7 +209,7 @@ export const AuthPage: React.FC = () => {
 
         <div className="mt-5 flex items-center justify-center gap-1.5 border-t border-white/10 pt-4 text-[11px] text-[#9E9688]">
           <Shield className="h-3.5 w-3.5 text-[#D4A359]" />
-          <span>Organizers: Sign in with your Admin credentials above.</span>
+          <span>Authorized participants only.</span>
         </div>
       </div>
     </div>
