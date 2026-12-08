@@ -1,6 +1,7 @@
 import React, { useState } from "react";
-import { ArrowLeft, Award, Gavel, Sparkles } from "lucide-react";
+import { ArrowLeft, Award, ChevronDown, ChevronUp, FileText, Gavel, Sparkles } from "lucide-react";
 import { api } from "../api/client";
+import type { CaseClue } from "../types";
 
 interface FinalTwist {
   headline: string;
@@ -15,6 +16,8 @@ interface Props {
   finalTwist: FinalTwist | null;
   allFragments?: Array<{ route: string; fragment: string }>;
   finalClue?: string | null;
+  eventSubtitle?: string;
+  routeClues?: CaseClue[];
   onBack: () => void;
   onRefresh: () => Promise<void>;
 }
@@ -25,6 +28,8 @@ export const FinalAccusationPage: React.FC<Props> = ({
   finalTwist,
   allFragments = [],
   finalClue = null,
+  eventSubtitle = "",
+  routeClues = [],
   onBack,
   onRefresh,
 }) => {
@@ -32,6 +37,7 @@ export const FinalAccusationPage: React.FC<Props> = ({
   const [weapon, setWeapon] = useState("");
   const [location, setLocation] = useState("");
   const [secretCode, setSecretCode] = useState("");
+  const [showDossier, setShowDossier] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
@@ -114,6 +120,15 @@ export const FinalAccusationPage: React.FC<Props> = ({
           </div>
         ) : (
           <>
+            {eventSubtitle && (
+              <div className="mt-6 rounded-xl border border-[#D4A359]/35 bg-black/45 p-4 text-xs leading-relaxed text-[#E8DFCA]">
+                <div className="mb-1.5 font-mono-case text-[11px] font-bold uppercase tracking-wider text-[#D4A359]">
+                  Opening Case Briefing
+                </div>
+                <p>{eventSubtitle}</p>
+              </div>
+            )}
+
             {finalClue && (
               <div className="mt-6 rounded-xl border border-[#C81D25]/60 bg-[#C81D25]/10 p-4 text-xs leading-relaxed text-[#F7F1E8]">
                 <div className="mb-1.5 font-mono-case text-[11px] font-bold uppercase tracking-wider text-[#FF8A8E]">
@@ -141,6 +156,39 @@ export const FinalAccusationPage: React.FC<Props> = ({
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {routeClues.length > 0 && (
+              <div className="mt-4 rounded-xl border border-white/15 bg-black/40">
+                <button
+                  type="button"
+                  onClick={() => setShowDossier((s) => !s)}
+                  className="flex w-full items-center justify-between px-4 py-3 text-left font-mono-case text-xs font-bold uppercase tracking-wider text-[#D4A359] hover:bg-white/[0.02]"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <FileText className="h-4 w-4" />
+                    Your Squad&apos;s Unlocked Clues ({routeClues.length})
+                  </span>
+                  {showDossier ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                </button>
+                {showDossier && (
+                  <div className="space-y-2 border-t border-white/10 p-4">
+                    {routeClues.map((c) => (
+                      <div
+                        key={c.id}
+                        className="rounded-lg border border-white/10 bg-black/40 p-3 text-xs"
+                      >
+                        <div className="font-mono-case text-[10px] font-bold text-[#D4A359]">
+                          {c.code_name} — {c.title}
+                        </div>
+                        {c.revealed_clue_text && (
+                          <p className="mt-1 text-[#E8DFCA]">{c.revealed_clue_text}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
