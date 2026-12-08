@@ -84,8 +84,8 @@ def evaluate_minigame(
         return passed, msg, {"expected_count": len(expected_ids), "selected_count": len(selected_ids)}
 
     if minigame_type == "pin_code":
-        secret_pin = str(config.get("secret_pin", "")).strip().upper()
-        entered_pin = str(submission.get("pin", "")).strip().upper()
+        secret_pin = " ".join(str(config.get("secret_pin", "")).strip().upper().split())
+        entered_pin = " ".join(str(submission.get("pin", "")).strip().upper().split())
         passed = bool(secret_pin) and (entered_pin == secret_pin)
         msg = (
             "Clearance PIN accepted! Classified intel unlocked."

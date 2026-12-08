@@ -396,11 +396,12 @@ def submit_final_accusation(
         raise HTTPException(status_code=400, detail="Your team has already cracked the case!")
 
     cfg = repo.get_event_settings()
-    suspect_ok = req.suspect.strip().lower() == str(cfg["final_suspect"]).strip().lower()
-    weapon_ok = req.weapon.strip().lower() == str(cfg["final_weapon"]).strip().lower()
-    location_ok = req.location.strip().lower() == str(cfg["final_location"]).strip().lower()
-    expected_code = str(cfg.get("final_secret_code", "")).strip().lower()
-    code_ok = (not expected_code) or (req.secret_code.strip().lower() == expected_code)
+    norm = lambda v: " ".join(str(v).strip().lower().split())
+    suspect_ok = norm(req.suspect) == norm(cfg["final_suspect"])
+    weapon_ok = norm(req.weapon) == norm(cfg["final_weapon"])
+    location_ok = norm(req.location) == norm(cfg["final_location"])
+    expected_code = norm(cfg.get("final_secret_code", ""))
+    code_ok = (not expected_code) or (norm(req.secret_code) == expected_code)
 
     is_correct = suspect_ok and weapon_ok and location_ok and code_ok
     points_awarded = int(cfg.get("final_bonus_points", 1000)) if is_correct else 0
