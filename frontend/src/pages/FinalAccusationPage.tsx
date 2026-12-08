@@ -16,6 +16,7 @@ interface Props {
   finalTwist: FinalTwist | null;
   allFragments?: Array<{ route: string; fragment: string }>;
   finalClue?: string | null;
+  suspectProfiles?: Array<{ name: string; details: string }>;
   eventSubtitle?: string;
   routeClues?: CaseClue[];
   onBack: () => void;
@@ -28,6 +29,7 @@ export const FinalAccusationPage: React.FC<Props> = ({
   finalTwist,
   allFragments = [],
   finalClue = null,
+  suspectProfiles = [],
   eventSubtitle = "",
   routeClues = [],
   onBack,
@@ -135,6 +137,25 @@ export const FinalAccusationPage: React.FC<Props> = ({
                   Final Clue — CPED Backside Convergence
                 </div>
                 <p>{finalClue}</p>
+              </div>
+            )}
+
+            {suspectProfiles.length > 0 && (
+              <div className="mt-4 rounded-xl border border-[#D4A359]/35 bg-black/45 p-4">
+                <div className="mb-2.5 font-mono-case text-[11px] font-bold uppercase tracking-wider text-[#D4A359]">
+                  Persons of Interest (Suspect Profiles)
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {suspectProfiles.map((sp, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-lg border border-white/10 bg-white/[0.03] p-3 text-xs leading-relaxed"
+                    >
+                      <div className="font-display font-bold text-white">{sp.name}</div>
+                      <p className="mt-1 text-[#C8C0B0]">{sp.details}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

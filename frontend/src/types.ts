@@ -138,6 +138,7 @@ export interface CaseboardResponse {
   collected_fragments?: string[];
   all_evidence_fragments?: Array<{ route: string; fragment: string }>;
   final_convergence_clue?: string | null;
+  suspect_profiles?: Array<{ name: string; details: string }>;
   completed_count: number;
   total_clues: number;
   final_unlocked: boolean;

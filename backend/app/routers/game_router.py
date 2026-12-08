@@ -230,6 +230,7 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
 
     all_evidence_fragments: list[dict[str, str]] = []
     final_convergence_clue: str | None = None
+    suspect_profiles: list[dict[str, str]] = []
     if final_unlocked:
         tracks_by_id = {tr["id"]: tr for tr in repo.list_tracks()}
         for c in repo.list_clues():
@@ -243,12 +244,28 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
                     }
                 )
         final_convergence_clue = (
-            "All 5 routes converge at CPED Backside. Combine the 5 fragments below: "
-            "the Professor's red cup held only coloured water, while a thermos of poisoned tea was delivered "
-            "at 2:15 PM with a note signed 'O' — from the 'friend in uniform' who carries a green pen, "
-            "holds the master key, and sent every message to your squad. "
-            "Use the fragments and the opening case briefing (folder code) to submit your Final Accusation."
+            "All 5 routes converge at CPED Backside. Compare the 5 Evidence Fragments and the Suspect Profiles below "
+            "to deduce who staged the Professor's collapse, what the real murder weapon is, where the crime happens, "
+            "and the folder code from the opening briefing."
         )
+        suspect_profiles = [
+            {
+                "name": "Professor",
+                "details": "Collapsed in the Main Lobby at 11:00 PM holding a red cup; entered the Admin Office at 10:45 PM with folder CRIMSON-7.",
+            },
+            {
+                "name": "Officer",
+                "details": "Investigating officer in uniform who sent every clue message; carries a green pen and holds the Admin Office master key.",
+            },
+            {
+                "name": "Faculty Witness",
+                "details": "Scheduled to testify at 3:00 PM at CPED Backside; received a thermos of 'calming tea' at 2:15 PM.",
+            },
+            {
+                "name": "Lab Technician",
+                "details": "Maintains DS Lab and ES Lab equipment; has no uniform and no master key to the Admin Office.",
+            },
+        ]
 
     return {
         "event": {
@@ -275,6 +292,7 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
         "collected_fragments": collected_fragments,
         "all_evidence_fragments": all_evidence_fragments,
         "final_convergence_clue": final_convergence_clue,
+        "suspect_profiles": suspect_profiles,
         "completed_count": completed_count,
         "total_clues": len(clues),
         "final_unlocked": final_unlocked,
