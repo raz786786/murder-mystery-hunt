@@ -164,6 +164,19 @@ export const AdminDashboard: React.FC = () => {
     }
   };
 
+  const handleDeleteTeam = async (teamId: string, teamName: string) => {
+    if (!window.confirm(`Delete squad "${teamName}" permanently? This removes all their progress and photos.`)) {
+      return;
+    }
+    try {
+      await api.adminDeleteTeam(teamId);
+      notify(`Squad "${teamName}" deleted.`);
+      await loadAll();
+    } catch (err: any) {
+      notify(err.message);
+    }
+  };
+
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!settingsForm) return;
@@ -1569,21 +1582,30 @@ export const AdminDashboard: React.FC = () => {
                     </td>
                     <td className="px-4 py-3 font-mono-case font-bold text-white">{t.total_points}</td>
                     <td className="px-4 py-3 text-right">
-                      {t.is_eliminated ? (
+                      <div className="inline-flex items-center gap-2">
+                        {t.is_eliminated ? (
+                          <button
+                            onClick={() => handleEliminate(t.id, false)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" /> Reinstate
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleEliminate(t.id, true)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-[#C81D25]/60 bg-[#C81D25]/20 px-3 py-1.5 text-xs font-semibold text-[#FF8A8E] hover:bg-[#C81D25]/35"
+                          >
+                            <Ban className="h-3.5 w-3.5" /> Eliminate
+                          </button>
+                        )}
                         <button
-                          onClick={() => handleEliminate(t.id, false)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                          onClick={() => handleDeleteTeam(t.id, t.team_name || t.username)}
+                          title="Delete Squad"
+                          className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-[#B8B0A0] hover:border-[#C81D25] hover:bg-[#C81D25]/25 hover:text-white"
                         >
-                          <RotateCcw className="h-3.5 w-3.5" /> Reinstate
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
                         </button>
-                      ) : (
-                        <button
-                          onClick={() => handleEliminate(t.id, true)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-[#C81D25]/60 bg-[#C81D25]/20 px-3 py-1.5 text-xs font-semibold text-[#FF8A8E] hover:bg-[#C81D25]/35"
-                        >
-                          <Ban className="h-3.5 w-3.5" /> Eliminate
-                        </button>
-                      )}
+                      </div>
                     </td>
                   </tr>
                   );

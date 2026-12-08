@@ -1,10 +1,17 @@
+from datetime import datetime, timezone
 from typing import Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from app.auth import get_current_user_payload, require_team
 from app.database import get_repo, utc_now_iso
 from app.schemas import FinalAccusationRequest, MinigameSubmitRequest
-from app.scoring import calculate_time_based_points, evaluate_minigame, sanitize_minigame_for_team
+from app.scoring import (
+    calculate_time_based_points,
+    evaluate_minigame,
+    first_finder_bonus,
+    parse_iso_dt,
+    sanitize_minigame_for_team,
+)
 from app.security import rate_limit, validate_image_upload
 
 router = APIRouter(prefix="/api/game", tags=["game"])
@@ -46,13 +53,13 @@ def _unlock_next_clue_if_any(repo, team_id: str, completed_clue_id: str, track_i
 def _build_final_twist_payload(cfg: dict[str, Any]) -> dict[str, Any]:
     """Server-side final reveal returned ONLY after a team solves the Final Accusation."""
     return {
-        "headline": "Correct. You solved the case exactly as the murderer wanted.",
+        "headline": "CASE SOLVED — BUT YOU WERE PLAYED",
         "paragraphs": [
-            f"You accused {cfg['final_suspect']}. You identified the {cfg['final_weapon']}. You found the {cfg['final_location']}. You cracked {cfg['final_secret_code']}. Every answer is correct — but you did not solve the murder. You completed it.",
-            f"{cfg['final_suspect']} was never poisoned — the cup held colored water and the collapse was staged to expose {cfg['final_secret_code']}. The real mastermind knew about the hunt, controlled the routes, and manipulated you from the start.",
+            f"You accused the {cfg['final_suspect']}. You identified {cfg['final_weapon']}. You pinpointed {cfg['final_location']}. You cracked {cfg['final_secret_code']}. Every single answer matches the dossier — yet the Professor never died from the tea.",
+            f"The mug held coloured water. The Professor was manipulated into staging a false collapse so every squad would chase the wrong victim while the real crime unfolded in plain sight.",
         ],
-        "mastermind": "The real mastermind is the Faculty Witness.",
-        "victory_phrase": "THE WITNESS WROTE THE CRIME.",
+        "mastermind": "The real victim is the Faculty Witness — and the Officer pulled the strings across every route.",
+        "victory_phrase": "THE LAST SIP WAS CRIMSON-7.",
     }
 
 
@@ -110,9 +117,11 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
 
     progress_list = repo.get_team_progress_list(team_id)
     progress_by_clue = {p["clue_id"]: p for p in progress_list}
+    now_dt = datetime.now(timezone.utc)
 
     case_files = []
     completed_count = 0
+    collected_fragments: list[str] = []
 
     for clue in clues:
         prog = progress_by_clue.get(clue["id"])
@@ -140,6 +149,20 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
         is_unlocked = clue_status != "locked"
         is_minigame_solved = bool(prog and prog.get("minigame_solved_at"))
 
+        elapsed_sec = 0
+        if prog and prog.get("unlocked_at"):
+            elapsed_sec = max(0, int((now_dt - parse_iso_dt(prog["unlocked_at"])).total_seconds()))
+
+        raw_h1 = clue.get("hint_1") or ""
+        raw_h2 = clue.get("hint_2") or ""
+        h1_unlocked = bool(raw_h1) and is_unlocked and (clue_status == "completed" or elapsed_sec >= 180)
+        h2_unlocked = bool(raw_h2) and is_unlocked and (clue_status == "completed" or elapsed_sec >= 360)
+
+        frag = clue.get("evidence_fragment") or ""
+        revealed_fragment = frag if (clue_status == "completed" and frag) else None
+        if revealed_fragment:
+            collected_fragments.append(revealed_fragment)
+
         case_files.append(
             {
                 "id": clue["id"],
@@ -151,6 +174,13 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
                 "revealed_clue_text": clue["revealed_clue_text"] if is_minigame_solved else None,
                 "location_hint": clue["location_hint"] if is_minigame_solved else None,
                 "faculty_contact_hint": clue.get("faculty_contact_hint", "") if is_unlocked else "",
+                "hint_1": raw_h1 if h1_unlocked else None,
+                "hint_2": raw_h2 if h2_unlocked else None,
+                "has_hint_1": bool(raw_h1),
+                "has_hint_2": bool(raw_h2),
+                "hint_1_in_sec": max(0, 180 - elapsed_sec) if (is_unlocked and raw_h1 and not h1_unlocked) else 0,
+                "hint_2_in_sec": max(0, 360 - elapsed_sec) if (is_unlocked and raw_h2 and not h2_unlocked) else 0,
+                "evidence_fragment": revealed_fragment,
                 "requires_photo_proof": clue.get("requires_photo_proof", True),
                 "photo_prompt": clue.get("photo_prompt", ""),
                 "base_points": clue["base_points"],
@@ -183,6 +213,7 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
             "members": team.get("members", ""),
             "track_id": track_id,
             "track_name": track["name"] if track else None,
+            "track_color": track["color"] if track else "#C81D25",
             "game_unlocked": team.get("game_unlocked", False),
             "total_points": team["total_points"],
             "is_eliminated": team["is_eliminated"],
@@ -190,6 +221,7 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
         "track": track,
         "cases_locked": False,
         "clues": case_files,
+        "collected_fragments": collected_fragments,
         "completed_count": completed_count,
         "total_clues": len(clues),
         "final_unlocked": final_unlocked,
@@ -246,15 +278,17 @@ def submit_minigame(
     points_awarded = 0
     next_clue_id = None
 
-    # If no photo proof is required, award speed points and unlock next clue right away
+    # If no photo proof is required, award speed points + first-finder bonus and unlock next clue right away
     if not clue.get("requires_photo_proof", True):
-        points_awarded, _ = calculate_time_based_points(
+        prior_completions = repo.count_clue_order_completions(clue["order_index"], exclude_team_id=team_id)
+        base_earned, _ = calculate_time_based_points(
             unlocked_at=prog["unlocked_at"],
             completed_at=now_iso,
             base_points=clue["base_points"],
             min_points=clue["min_points"],
             decay_per_min=clue["decay_per_min"],
         )
+        points_awarded = base_earned + first_finder_bonus(prior_completions)
         updates["completed_at"] = now_iso
         updates["points_awarded"] = points_awarded
         repo.update_user(
@@ -446,3 +480,46 @@ def get_leaderboard(payload: dict[str, Any] = Depends(get_current_user_payload))
             row["members"] = t.get("members", "")
         rows.append(row)
     return {"leaderboard": rows}
+
+
+@router.get("/squads")
+def get_all_squads(payload: dict[str, Any] = Depends(get_current_user_payload)):
+    """Public-safe directory of all squads participating in the hunt."""
+    repo = get_repo()
+    viewer_id = payload.get("sub")
+    teams = repo.list_teams()
+    tracks_by_id = {tr["id"]: tr for tr in repo.list_tracks()}
+    all_clues = repo.list_clues()
+    clue_ids_by_track: dict[str | None, set[str]] = {}
+    for c in all_clues:
+        clue_ids_by_track.setdefault(c.get("track_id"), set()).add(c["id"])
+
+    squads = []
+    for idx, t in enumerate(teams, start=1):
+        tid = t.get("track_id")
+        track_clue_ids = clue_ids_by_track.get(tid, set())
+        track_obj = tracks_by_id.get(tid) if tid else None
+        prog = repo.get_team_progress_list(t["id"])
+        completed = sum(1 for p in prog if p.get("completed_at") and p["clue_id"] in track_clue_ids)
+        accusations = repo.get_team_accusations(t["id"])
+        solved_final = any(a.get("is_correct") for a in accusations)
+        raw_members = (t.get("members") or "").strip()
+        member_count = len([m for m in raw_members.split(",") if m.strip()]) if raw_members else 1
+        is_self = t["id"] == viewer_id
+        entry: dict[str, Any] = {
+            "rank": idx,
+            "team_name": t["team_name"] or f"Squad #{idx}",
+            "track_name": track_obj["name"] if track_obj else None,
+            "track_color": track_obj["color"] if track_obj else "#C81D25",
+            "total_points": t["total_points"],
+            "completed_clues": completed,
+            "total_clues": len(track_clue_ids),
+            "solved_final": solved_final,
+            "is_eliminated": t["is_eliminated"],
+            "member_count": member_count,
+            "is_self": is_self,
+        }
+        if is_self:
+            entry["members"] = raw_members
+        squads.append(entry)
+    return {"squads": squads}

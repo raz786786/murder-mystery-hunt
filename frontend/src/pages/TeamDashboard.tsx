@@ -1,13 +1,19 @@
 import React, { useEffect, useState } from "react";
 import {
-  Award,
   Camera,
   CheckCircle2,
+  ChevronRight,
   Clock,
+  FolderOpen,
   Gavel,
+  Info,
+  KeyRound,
   Lock,
-  Play,
   RefreshCw,
+  Route,
+  Search,
+  Trophy,
+  Users,
   XCircle,
 } from "lucide-react";
 import { api } from "../api/client";
@@ -18,19 +24,20 @@ import { FinalAccusationPage } from "./FinalAccusationPage";
 import { EliminatedOverlay } from "../components/EliminatedOverlay";
 
 interface Props {
+  openActiveSignal?: number;
   onOpenLeaderboard: () => void;
 }
 
 const STATUS_BADGE: Record<ClueStatus, { label: string; cls: string }> = {
-  locked: { label: "CLASSIFIED", cls: "border-white/15 bg-white/5 text-white/40" },
-  active: { label: "ACTIVE LEAD", cls: "border-[#C81D25]/60 bg-[#C81D25]/20 text-[#FF8A8E]" },
-  awaiting_photo: { label: "PHOTO NEEDED", cls: "border-[#D4A359]/60 bg-[#D4A359]/20 text-[#F4D08C]" },
-  pending_review: { label: "PENDING REVIEW", cls: "border-amber-500/60 bg-amber-500/20 text-amber-300" },
-  rejected: { label: "PHOTO REJECTED", cls: "border-[#C81D25] bg-[#C81D25]/30 text-[#FFD4D6]" },
-  completed: { label: "VERIFIED", cls: "border-emerald-500/50 bg-emerald-500/15 text-emerald-300" },
+  locked: { label: "CLASSIFIED", cls: "border-white/15 bg-black/50 text-white/50" },
+  active: { label: "ACTIVE LEAD", cls: "border-[#E5383B]/80 bg-[#C81D25] text-white" },
+  awaiting_photo: { label: "PHOTO NEEDED", cls: "border-[#D4A359]/80 bg-[#D4A359]/25 text-[#F4D08C]" },
+  pending_review: { label: "PENDING REVIEW", cls: "border-amber-500/70 bg-amber-500/20 text-amber-300" },
+  rejected: { label: "RETAKE PHOTO", cls: "border-[#C81D25] bg-[#C81D25]/35 text-[#FFD4D6]" },
+  completed: { label: "VERIFIED", cls: "border-emerald-500/60 bg-emerald-500/20 text-emerald-300" },
 };
 
-export const TeamDashboard: React.FC<Props> = ({ onOpenLeaderboard }) => {
+export const TeamDashboard: React.FC<Props> = ({ openActiveSignal = 0, onOpenLeaderboard }) => {
   const { refreshUser } = useAuth();
   const [board, setBoard] = useState<CaseboardResponse | null>(null);
   const [selectedClueId, setSelectedClueId] = useState<string | null>(null);
@@ -49,12 +56,23 @@ export const TeamDashboard: React.FC<Props> = ({ onOpenLeaderboard }) => {
 
   useEffect(() => {
     loadBoard();
-    // Auto-poll every 10s so teams immediately see when an Admin approves their photo proof
     const timer = setInterval(() => {
       api.getCaseboard().then(setBoard).catch(() => {});
     }, 10000);
     return () => clearInterval(timer);
   }, []);
+
+  // When user clicks "Investigation" tab in Navbar, jump into current active lead
+  useEffect(() => {
+    if (!openActiveSignal || !board || board.cases_locked) return;
+    setShowFinal(false);
+    const currentLead =
+      board.clues.find((c) => c.status !== "locked" && c.status !== "completed") ||
+      board.clues[board.clues.length - 1];
+    if (currentLead && currentLead.status !== "locked") {
+      setSelectedClueId(currentLead.id);
+    }
+  }, [openActiveSignal]);
 
   if (loading || !board) {
     return (
@@ -98,7 +116,9 @@ export const TeamDashboard: React.FC<Props> = ({ onOpenLeaderboard }) => {
               className="h-2.5 w-2.5 rounded-full"
               style={{ backgroundColor: board.track.color || "#C81D25" }}
             />
-            <span>Assigned Trail: <strong>{board.track.name}</strong> ({board.total_clues} case files)</span>
+            <span>
+              Assigned Route: <strong>{board.track.name}</strong> ({board.total_clues} case files)
+            </span>
           </div>
         )}
 
@@ -130,175 +150,322 @@ export const TeamDashboard: React.FC<Props> = ({ onOpenLeaderboard }) => {
     );
   }
 
-  const activeClue = selectedClueId ? board.clues.find((c) => c.id === selectedClueId) : null;
+  const activeIdx = selectedClueId ? board.clues.findIndex((c) => c.id === selectedClueId) : -1;
+  const activeClue = activeIdx >= 0 ? board.clues[activeIdx] : null;
   if (activeClue) {
+    const nextClue = activeIdx + 1 < board.clues.length ? board.clues[activeIdx + 1] : null;
+    const isLast = activeIdx === board.clues.length - 1;
     return (
       <ClueWorkspace
         clue={activeClue}
+        nextClueId={nextClue ? nextClue.id : null}
+        isLastClue={isLast}
         onBack={() => setSelectedClueId(null)}
+        onNextClue={(nextId) => setSelectedClueId(nextId)}
+        onOpenFinal={() => {
+          setSelectedClueId(null);
+          setShowFinal(true);
+        }}
         onRefresh={loadBoard}
       />
     );
   }
 
+  const memberCount = (board.team.members || "")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean).length || 1;
+  const progressPct = board.total_clues
+    ? Math.round((board.completed_count / board.total_clues) * 100)
+    : 0;
+  const routeBadge = board.track?.name?.split("—")[0]?.trim() || "ROUTE";
+
   return (
     <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="dossier-card rounded-2xl p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="stamp-badge text-[11px] font-bold text-[#E5383B]">
-                {board.event.is_active ? "INVESTIGATION LIVE" : "INVESTIGATION PAUSED"}
-              </span>
-              {board.track && (
-                <span
-                  className="stamp-badge rounded-full border px-2.5 py-0.5 text-[10px] font-bold"
-                  style={{
-                    borderColor: `${board.track.color}80`,
-                    backgroundColor: `${board.track.color}20`,
-                    color: "#F4EFE4",
-                  }}
-                >
-                  {board.track.name}
-                </span>
-              )}
-            </div>
-            <h1 className="font-display mt-1 text-2xl font-extrabold text-[#F4EFE4] sm:text-3xl">
-              {board.event.event_title}
-            </h1>
-            <p className="mt-1.5 max-w-2xl text-xs text-[#C8C0B0] sm:text-sm">
-              {board.event.event_subtitle}
-            </p>
-          </div>
+      {/* 4-Card HUD Summary Strip (Matches Caseboard Mockup) */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Card 1: Your Squad */}
+        <div className="rounded-xl border border-[#D4A359]/30 bg-gradient-to-br from-[#161822] to-[#0E1017] p-4 shadow-lg">
           <div className="flex items-center gap-3">
-            <div className="rounded-xl border border-[#D4A359]/35 bg-[#D4A359]/10 px-4 py-2.5 text-center font-mono-case">
-              <div className="text-[10px] uppercase text-[#D4A359]">Squad Score</div>
-              <div className="flex items-center justify-center gap-1 text-xl font-bold text-white">
-                <Award className="h-5 w-5 text-[#D4A359]" />
-                {board.team.total_points}
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#D4A359]/40 bg-[#C81D25]/15 text-[#D4A359]">
+              <Users className="h-6 w-6" />
+            </div>
+            <div className="min-w-0">
+              <div className="font-mono-case text-[10px] font-bold uppercase tracking-widest text-[#D4A359]">
+                YOUR SQUAD
+              </div>
+              <div className="font-display truncate text-base font-extrabold text-white">
+                {board.team.team_name || board.team.username}
+              </div>
+              <div className="font-mono-case text-[10px] text-[#9E9688]">
+                {memberCount} {memberCount === 1 ? "MEMBER" : "MEMBERS"}
               </div>
             </div>
-            <button
-              onClick={loadBoard}
-              title="Refresh Caseboard"
-              className="rounded-xl border border-white/15 bg-white/5 p-3 text-[#D4A359] transition hover:bg-white/10"
-            >
-              <RefreshCw className="h-4 w-4" />
-            </button>
           </div>
         </div>
 
-        {/* Progress Bar */}
-        <div className="mt-5">
-          <div className="mb-1.5 flex justify-between font-mono-case text-[11px] text-[#B8B0A0]">
-            <span>INTERCONNECTED EVIDENCE TRAIL</span>
-            <span>
-              {board.completed_count} / {board.total_clues} CASE FILES VERIFIED
+        {/* Card 2: Assigned Route */}
+        <div className="rounded-xl border border-[#D4A359]/30 bg-gradient-to-br from-[#161822] to-[#0E1017] p-4 shadow-lg">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="font-mono-case text-[10px] font-bold uppercase tracking-widest text-[#D4A359]">
+                ASSIGNED ROUTE
+              </div>
+              <div
+                className="mt-1.5 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 font-display text-sm font-bold text-white"
+                style={{
+                  borderColor: `${board.track?.color || "#C81D25"}90`,
+                  backgroundColor: `${board.track?.color || "#C81D25"}25`,
+                }}
+              >
+                <Route className="h-3.5 w-3.5" />
+                {routeBadge}
+              </div>
+            </div>
+            <div className="text-right font-mono-case text-[10px] text-[#9E9688]">
+              {board.total_clues} STAGES
+            </div>
+          </div>
+        </div>
+
+        {/* Card 3: Squad Points */}
+        <div className="rounded-xl border border-[#D4A359]/30 bg-gradient-to-br from-[#161822] to-[#0E1017] p-4 shadow-lg">
+          <div className="flex items-center gap-3">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#D4A359]/40 bg-[#D4A359]/10 text-[#F4C430]">
+              <Trophy className="h-6 w-6" />
+            </div>
+            <div>
+              <div className="font-mono-case text-[10px] font-bold uppercase tracking-widest text-[#D4A359]">
+                SQUAD POINTS
+              </div>
+              <div className="font-display text-2xl font-extrabold text-white">
+                {board.team.total_points}{" "}
+                <span className="font-mono-case text-xs font-bold text-[#D4A359]">PTS</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Card 4: Investigation Progress */}
+        <div className="rounded-xl border border-[#D4A359]/30 bg-gradient-to-br from-[#161822] to-[#0E1017] p-4 shadow-lg">
+          <div className="flex items-center justify-between font-mono-case text-[10px] font-bold uppercase tracking-widest text-[#D4A359]">
+            <span>INVESTIGATION PROGRESS</span>
+            <span className="text-white">
+              {board.completed_count} / {board.total_clues}
             </span>
           </div>
-          <div className="h-2 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full bg-gradient-to-r from-[#C81D25] to-[#D4A359] transition-all duration-500"
-              style={{
-                width: `${board.total_clues ? (board.completed_count / board.total_clues) * 100 : 0}%`,
-              }}
-            />
+          <div className="mt-2.5 grid grid-cols-5 gap-1.5">
+            {Array.from({ length: Math.max(board.total_clues, 1) }).map((_, i) => {
+              const filled = i < board.completed_count;
+              return (
+                <div
+                  key={i}
+                  className={`h-3 rounded-sm border transition-all ${
+                    filled
+                      ? "border-[#FF6B70] bg-gradient-to-r from-[#C81D25] to-[#E5383B] shadow-[0_0_8px_rgba(229,56,59,0.6)]"
+                      : "border-white/15 bg-black/50"
+                  }`}
+                />
+              );
+            })}
+          </div>
+          <div className="mt-2 text-center font-mono-case text-[10px] text-[#B8B0A0]">
+            {progressPct}% COMPLETE
           </div>
         </div>
       </div>
 
-      {/* Interconnected Clues Grid */}
-      <div className="grid gap-4 md:grid-cols-2">
-        {board.clues.map((clue) => {
+      {/* Caseboard Section Header Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D4A359]/30 bg-[#12141C]/90 px-4 py-3">
+        <div className="flex items-center gap-2.5">
+          <FolderOpen className="h-5 w-5 text-[#D4A359]" />
+          <h2 className="font-display text-base font-extrabold tracking-wider text-[#F4EFE4] sm:text-lg">
+            INVESTIGATION CASEBOARD
+          </h2>
+          <span className="hidden rounded-full border border-[#C81D25]/40 bg-[#C81D25]/15 px-2.5 py-0.5 font-mono-case text-[10px] text-[#FF8A8E] sm:inline">
+            {board.event.event_title}
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="hidden items-center gap-1.5 font-mono-case text-[11px] text-[#9E9688] md:inline-flex">
+            <Info className="h-3.5 w-3.5 text-[#D4A359]" />
+            CASE FILES OVERVIEW
+          </span>
+          <button
+            onClick={loadBoard}
+            title="Refresh Caseboard"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 font-mono-case text-[11px] text-[#D4A359] transition hover:bg-white/10"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Sync
+          </button>
+        </div>
+      </div>
+
+      {/* Horizontal Red-String Connected Caseboard */}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
+        {board.clues.map((clue, idx) => {
           const badge = STATUS_BADGE[clue.status];
           const isLocked = clue.status === "locked";
+          const isActiveLead =
+            clue.status === "active" ||
+            clue.status === "awaiting_photo" ||
+            clue.status === "pending_review" ||
+            clue.status === "rejected";
+          const isCompleted = clue.status === "completed";
 
           return (
-            <div
-              key={clue.id}
-              onClick={() => !isLocked && setSelectedClueId(clue.id)}
-              className={`rounded-2xl p-5 transition ${
-                isLocked
-                  ? "cursor-not-allowed border border-white/10 bg-white/[0.02] opacity-60"
-                  : "dossier-card cursor-pointer hover:border-[#C81D25]/60 hover:translate-y-[-2px]"
-              }`}
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span className="font-mono-case text-xs font-bold text-[#D4A359]">
-                  {clue.code_name}
-                </span>
-                <span className={`stamp-badge rounded border px-2 py-0.5 text-[10px] font-bold ${badge.cls}`}>
-                  {badge.label}
-                </span>
-              </div>
+            <div key={clue.id} className="relative flex flex-col">
+              {/* Red-string connector dot on desktop */}
+              {idx < board.clues.length - 1 && (
+                <div className="pointer-events-none absolute -right-4 top-1/2 z-10 hidden h-0.5 w-4 -translate-y-1/2 bg-[#E5383B]/80 xl:flex items-center justify-center">
+                  <span className="h-2 w-2 rounded-full bg-[#FF4D52] shadow-[0_0_8px_#E5383B]" />
+                </div>
+              )}
 
-              <h3 className="font-display mt-2 text-lg font-bold text-[#F4EFE4]">{clue.title}</h3>
-              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-[#B8B0A0]">
-                {clue.briefing_text}
-              </p>
+              <div
+                onClick={() => !isLocked && setSelectedClueId(clue.id)}
+                className={`flex h-full flex-col justify-between rounded-2xl p-4 transition ${
+                  isLocked
+                    ? "cursor-not-allowed border border-white/10 bg-[#0D0F16]/90 opacity-75"
+                    : isActiveLead
+                      ? "cursor-pointer border-2 border-[#D4A359] bg-gradient-to-b from-[#231217] to-[#12141C] shadow-[0_0_24px_rgba(200,29,37,0.35)] hover:-translate-y-1"
+                      : "cursor-pointer border border-emerald-500/45 bg-gradient-to-b from-[#111D19] to-[#11131B] hover:-translate-y-0.5"
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-case text-xs font-extrabold tracking-wider text-[#F4EFE4]">
+                      {clue.code_name}
+                    </span>
+                    <span
+                      className={`stamp-badge rounded px-2 py-0.5 text-[9px] font-bold ${badge.cls}`}
+                    >
+                      {badge.label}
+                    </span>
+                  </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-white/10 pt-3 text-xs">
-                <span className="font-mono-case text-[#9E9688]">
-                  {clue.status === "completed"
-                    ? `Earned +${clue.points_awarded} PTS`
-                    : `Up to ${clue.base_points} PTS`}
-                </span>
-                <span className="inline-flex items-center gap-1.5 font-semibold text-[#E8C688]">
-                  {isLocked ? (
-                    <>
-                      <Lock className="h-3.5 w-3.5" /> Locked
-                    </>
-                  ) : clue.status === "completed" ? (
-                    <>
-                      <CheckCircle2 className="h-4 w-4 text-emerald-400" /> View Intel
-                    </>
-                  ) : clue.status === "pending_review" ? (
-                    <>
-                      <Clock className="h-4 w-4 text-amber-400" /> Awaiting Admin
-                    </>
-                  ) : clue.status === "rejected" ? (
-                    <>
-                      <XCircle className="h-4 w-4 text-[#FF5A5F]" /> Retake Photo
-                    </>
-                  ) : clue.status === "awaiting_photo" ? (
-                    <>
-                      <Camera className="h-4 w-4 text-[#D4A359]" /> Upload Proof
-                    </>
-                  ) : (
-                    <>
-                      <Play className="h-3.5 w-3.5 text-[#E5383B]" /> Open Case
-                    </>
+                  {/* Thumbnail / Lock Visual */}
+                  <div
+                    className={`mt-3 flex h-24 items-center justify-center rounded-xl border ${
+                      isLocked
+                        ? "border-white/10 bg-black/50"
+                        : isCompleted
+                          ? "border-emerald-500/30 bg-emerald-950/30"
+                          : "border-[#D4A359]/35 bg-gradient-to-br from-[#2E1318] to-[#161822]"
+                    }`}
+                  >
+                    {isLocked ? (
+                      <Lock className="h-8 w-8 text-[#D4A359]/80" />
+                    ) : isCompleted ? (
+                      <CheckCircle2 className="h-9 w-9 text-emerald-400" />
+                    ) : clue.status === "pending_review" ? (
+                      <Clock className="h-9 w-9 text-amber-300" />
+                    ) : clue.status === "rejected" ? (
+                      <XCircle className="h-9 w-9 text-[#FF6B70]" />
+                    ) : clue.status === "awaiting_photo" ? (
+                      <Camera className="h-9 w-9 text-[#F4D08C]" />
+                    ) : (
+                      <Search className="h-9 w-9 text-[#E8C688]" />
+                    )}
+                  </div>
+
+                  <h3 className="font-display mt-3 text-base font-extrabold leading-snug text-[#F4EFE4]">
+                    {clue.title}
+                  </h3>
+                  <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-[#B8B0A0]">
+                    {clue.briefing_text}
+                  </p>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-white/10 pt-3">
+                  <span className="inline-flex items-center gap-1 font-mono-case text-[11px] text-[#E8C688]">
+                    <Trophy className="h-3.5 w-3.5 text-[#D4A359]" />
+                    {isCompleted ? `+${clue.points_awarded} PTS` : `Up to ${clue.base_points + 100} PTS`}
+                  </span>
+
+                  {!isLocked && (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono-case text-[11px] font-bold ${
+                        isActiveLead
+                          ? "bg-[#C81D25] text-white"
+                          : "border border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                      }`}
+                    >
+                      {isCompleted ? "Review" : "Open Case"}
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </span>
                   )}
-                </span>
+                </div>
               </div>
             </div>
           );
         })}
       </div>
 
-      {/* Final Accusation Card */}
-      <div
-        className={`rounded-2xl p-6 text-center transition ${
-          board.final_unlocked
-            ? "dossier-card-crimson cursor-pointer hover:border-[#D4A359]"
-            : "border border-white/10 bg-white/[0.02] opacity-60"
-        }`}
-        onClick={() => board.final_unlocked && setShowFinal(true)}
-      >
-        <Gavel className="mx-auto mb-2 h-8 w-8 text-[#D4A359]" />
-        <h3 className="font-display text-xl font-bold text-white">
-          {board.has_solved_final
-            ? "Final Accusation Solved!"
-            : board.final_unlocked
-              ? "All Clues Connected — Make Your Final Accusation!"
-              : "Final Accusation Locked"}
-        </h3>
-        <p className="mt-1 text-xs text-[#C8C0B0]">
-          {board.final_unlocked
-            ? `Click to unmask the killer and claim +${board.event.final_bonus_points} bonus points.`
-            : "Complete and verify every interconnected case file above to unlock the Final Accusation."}
-        </p>
+      {/* Collected Evidence Fragments */}
+      {board.collected_fragments && board.collected_fragments.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D4A359]/40 bg-[#D4A359]/10 px-5 py-3">
+          <div className="flex items-center gap-2 font-mono-case text-xs font-bold uppercase text-[#E8C688]">
+            <KeyRound className="h-4 w-4 text-[#D4A359]" />
+            Recovered Evidence Fragments:
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {board.collected_fragments.map((frag, idx) => (
+              <span
+                key={idx}
+                className="rounded-lg border border-[#D4A359] bg-black/60 px-3 py-1 font-mono-case text-xs font-extrabold tracking-widest text-white"
+              >
+                {frag}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Parchment Investigation Note + Final Accusation */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="flex items-center gap-3 rounded-xl border border-[#D4A359]/50 bg-[#D7BC8D] px-5 py-3.5 text-[#221912] shadow-lg lg:col-span-2">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#221912]/25 bg-[#221912]/10">
+            <Search className="h-4 w-4 text-[#221912]" />
+          </div>
+          <div className="text-xs leading-relaxed">
+            <span className="font-display mr-2 font-extrabold uppercase tracking-wider">
+              INVESTIGATION NOTE
+            </span>
+            Complete each case file in order to uncover the next lead, earn speed & first-finder bonuses,
+            and move closer to the truth.
+          </div>
+        </div>
+
+        <button
+          disabled={!board.final_unlocked}
+          onClick={() => board.final_unlocked && setShowFinal(true)}
+          className={`flex items-center justify-between gap-3 rounded-xl px-5 py-3.5 text-left transition ${
+            board.final_unlocked
+              ? "dossier-card-crimson cursor-pointer border-[#D4A359] hover:brightness-110"
+              : "cursor-not-allowed border border-white/10 bg-white/[0.02] opacity-60"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <Gavel className="h-6 w-6 shrink-0 text-[#D4A359]" />
+            <div>
+              <div className="font-display text-sm font-bold text-white">
+                {board.has_solved_final
+                  ? "Final Accusation Solved!"
+                  : board.final_unlocked
+                    ? "Submit Final Accusation"
+                    : "Final Accusation Locked"}
+              </div>
+              <div className="text-[11px] text-[#C8C0B0]">
+                {board.final_unlocked
+                  ? `Claim +${board.event.final_bonus_points} bonus PTS`
+                  : "Verify all 5 clues to unlock"}
+              </div>
+            </div>
+          </div>
+          {board.final_unlocked && <ChevronRight className="h-5 w-5 text-[#D4A359]" />}
+        </button>
       </div>
     </div>
   );

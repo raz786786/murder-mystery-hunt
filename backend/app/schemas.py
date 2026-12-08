@@ -104,6 +104,9 @@ class ClueCreateRequest(BaseModel):
     revealed_clue_text: str
     location_hint: str
     faculty_contact_hint: str = ""
+    hint_1: str = ""
+    hint_2: str = ""
+    evidence_fragment: str = ""
     requires_photo_proof: bool = True
     photo_prompt: str = "Upload a team selfie with the physical clue or witness."
     base_points: int = Field(default=500, ge=50)
@@ -121,6 +124,9 @@ class ClueUpdateRequest(BaseModel):
     revealed_clue_text: str | None = None
     location_hint: str | None = None
     faculty_contact_hint: str | None = None
+    hint_1: str | None = None
+    hint_2: str | None = None
+    evidence_fragment: str | None = None
     requires_photo_proof: bool | None = None
     photo_prompt: str | None = None
     base_points: int | None = None

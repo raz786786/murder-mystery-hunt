@@ -19,7 +19,7 @@ from app.schemas import (
     TrackCreateRequest,
     TrackUpdateRequest,
 )
-from app.scoring import calculate_time_based_points
+from app.scoring import calculate_time_based_points, first_finder_bonus
 from app.security import validate_external_image_url, validate_image_upload
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
@@ -111,13 +111,17 @@ def review_submission(
         prog = repo.get_progress(sub["team_id"], sub["clue_id"])
 
         if team and clue and prog and not prog.get("completed_at"):
-            points_awarded, elapsed_minutes = calculate_time_based_points(
+            prior_completions = repo.count_clue_order_completions(
+                clue["order_index"], exclude_team_id=sub["team_id"]
+            )
+            base_earned, elapsed_minutes = calculate_time_based_points(
                 unlocked_at=prog["unlocked_at"],
                 completed_at=now_iso,
                 base_points=clue["base_points"],
                 min_points=clue["min_points"],
                 decay_per_min=clue["decay_per_min"],
             )
+            points_awarded = base_earned + first_finder_bonus(prior_completions)
             repo.upsert_progress(
                 sub["team_id"],
                 sub["clue_id"],
@@ -484,6 +488,21 @@ def admin_toggle_eliminate_team(
         },
     )
     return {"team": updated}
+
+
+@router.delete("/teams/{team_id}")
+def admin_delete_team(
+    team_id: str,
+    _admin: dict[str, Any] = Depends(require_admin),
+):
+    repo = get_repo()
+    team = repo.get_user_by_id(team_id)
+    if not team or team["role"] != "team":
+        raise HTTPException(status_code=404, detail="Team not found.")
+    deleted = repo.delete_user(team_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Team not found.")
+    return {"deleted": True, "team_id": team_id}
 
 
 @router.patch("/teams/{team_id}/unlock")

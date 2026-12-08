@@ -92,6 +92,13 @@ export interface CaseClue {
   revealed_clue_text: string | null;
   location_hint: string | null;
   faculty_contact_hint: string;
+  hint_1?: string | null;
+  hint_2?: string | null;
+  has_hint_1?: boolean;
+  has_hint_2?: boolean;
+  hint_1_in_sec?: number;
+  hint_2_in_sec?: number;
+  evidence_fragment?: string | null;
   requires_photo_proof: boolean;
   photo_prompt: string;
   base_points: number;
@@ -112,10 +119,11 @@ export interface CaseboardResponse {
     is_active: boolean;
     final_bonus_points: number;
   };
-  team: User;
+  team: User & { track_color?: string };
   track?: Track | null;
   cases_locked?: boolean;
   clues: CaseClue[];
+  collected_fragments?: string[];
   completed_count: number;
   total_clues: number;
   final_unlocked: boolean;
@@ -167,4 +175,19 @@ export interface EventSettings {
   final_location: string;
   final_secret_code: string;
   final_bonus_points: number;
+}
+
+export interface SquadDirectoryEntry {
+  rank: number;
+  team_name: string;
+  track_name?: string | null;
+  track_color?: string;
+  total_points: number;
+  completed_clues: number;
+  total_clues: number;
+  solved_final: boolean;
+  is_eliminated: boolean;
+  member_count: number;
+  is_self?: boolean;
+  members?: string;
 }

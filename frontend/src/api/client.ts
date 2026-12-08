@@ -82,6 +82,8 @@ export const api = {
 
   getLeaderboard: () => request<{ leaderboard: any[] }>("/api/game/leaderboard"),
 
+  getSquads: () => request<{ squads: any[] }>("/api/game/squads"),
+
   // Admin
   adminOverview: () => request<any>("/api/admin/overview"),
 
@@ -143,6 +145,11 @@ export const api = {
     request<{ team: any }>(`/api/admin/teams/${teamId}/eliminate`, {
       method: "PATCH",
       body: JSON.stringify({ is_eliminated }),
+    }),
+
+  adminDeleteTeam: (teamId: string) =>
+    request<{ deleted: boolean; team_id: string }>(`/api/admin/teams/${teamId}`, {
+      method: "DELETE",
     }),
 
   adminToggleTeamUnlock: (teamId: string, game_unlocked: boolean) =>

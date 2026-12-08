@@ -21,6 +21,8 @@ export const LeaderboardPage: React.FC = () => {
     load();
   }, []);
 
+  const myRow = rows.find((r) => r.is_self);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -30,7 +32,7 @@ export const LeaderboardPage: React.FC = () => {
             Detective Squad Leaderboard
           </h2>
           <p className="mt-1 text-xs text-[#B8B0A0]">
-            Ranked by speed-based points. Lowest-scoring squads risk elimination at round cutoffs.
+            Ranked by speed-based points & first-finder bonuses. Faster squads earn more points per clue.
           </p>
         </div>
         <button
@@ -41,6 +43,33 @@ export const LeaderboardPage: React.FC = () => {
           Refresh
         </button>
       </div>
+
+      {myRow && (
+        <div className="dossier-card-crimson rounded-2xl p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="stamp-badge text-[10px] font-bold text-[#FF8A8E]">YOUR SQUAD STANDING</div>
+              <div className="font-display mt-0.5 text-lg font-bold text-white">{myRow.team_name}</div>
+            </div>
+            <div className="flex items-center gap-4 font-mono-case">
+              <div className="text-center">
+                <div className="text-[10px] text-[#D4A359]">RANK</div>
+                <div className="text-lg font-bold text-white">#{myRow.rank}</div>
+              </div>
+              <div className="text-center">
+                <div className="text-[10px] text-[#D4A359]">CLUES</div>
+                <div className="text-lg font-bold text-white">
+                  {myRow.completed_clues}/{myRow.total_clues}
+                </div>
+              </div>
+              <div className="rounded-xl border border-[#D4A359]/40 bg-black/40 px-3.5 py-1.5 text-center">
+                <div className="text-[10px] text-[#D4A359]">POINTS</div>
+                <div className="text-lg font-bold text-[#E8C688]">{myRow.total_points} PTS</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="dossier-card overflow-hidden rounded-2xl">
         {rows.length === 0 ? (

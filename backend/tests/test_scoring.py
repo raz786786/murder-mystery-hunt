@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from app.scoring import calculate_time_based_points, evaluate_minigame, sanitize_minigame_for_team
+from app.scoring import calculate_time_based_points, evaluate_minigame, first_finder_bonus, sanitize_minigame_for_team
 
 
 def test_time_based_points_fast_completion():
@@ -72,3 +72,10 @@ def test_sanitize_minigame_strips_secrets():
     safe = sanitize_minigame_for_team(mg)
     assert "secret_pin" not in safe["config"]
     assert safe["config"]["hint"] == "Ask witness"
+
+
+def test_first_finder_bonus_order():
+    assert first_finder_bonus(0) == 100
+    assert first_finder_bonus(1) == 60
+    assert first_finder_bonus(2) == 30
+    assert first_finder_bonus(3) == 0

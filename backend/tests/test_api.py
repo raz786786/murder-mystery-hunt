@@ -56,21 +56,24 @@ def test_full_murder_mystery_competition_flow():
     team_id = reg.json()["user"]["id"]
     team_headers = {"Authorization": f"Bearer {team_token}"}
 
-    # 3. Caseboard shows Clue 1 active and Clue 2 locked
+    # 3. Caseboard shows Clue 1 active and Clue 2 locked (5 clues in Crimson-7)
     board = client.get("/api/game/caseboard", headers=team_headers)
     assert board.status_code == 200
     clues = board.json()["clues"]
-    assert len(clues) == 4
+    assert len(clues) == 5
     assert clues[0]["status"] == "active"
     assert clues[1]["status"] == "locked"
     assert clues[0]["revealed_clue_text"] is None
+    # Timed hints must remain hidden right after unlock
+    assert clues[0]["hint_1"] is None
+    assert clues[0]["hint_2"] is None
 
     # 4. Solve Clue 1 Trivia Minigame
     c1_id = clues[0]["id"]
     solve1 = client.post(
         f"/api/game/clues/{c1_id}/submit-minigame",
         headers=team_headers,
-        json={"answers": {"q1": 1, "q2": 2, "q3": 0}},
+        json={"answers": {"r1q1": 0, "r1q2": 1, "r1q3": 0}},
     )
     assert solve1.status_code == 200
     assert solve1.json()["passed"] is True
@@ -136,7 +139,7 @@ def test_full_murder_mystery_competition_flow():
 
 
 def test_multi_track_round_robin_and_admin_workflow():
-    # Register 3 teams: should round-robin Track A -> Track B -> Track A
+    # Register 3 teams: should round-robin Route 1 -> Route 2 -> Route 3
     def reg_team(username: str, team_name: str):
         r = client.post(
             "/api/auth/register",
@@ -155,35 +158,35 @@ def test_multi_track_round_robin_and_admin_workflow():
     t2 = reg_team("beta", "Squad Beta")
     t3 = reg_team("gamma", "Squad Gamma")
 
-    assert t1["user"]["track_name"] == "Track A — Crimson Trail"
-    assert t2["user"]["track_name"] == "Track B — Shadow Trail"
-    assert t3["user"]["track_name"] == "Track A — Crimson Trail"
+    assert t1["user"]["track_name"] == "Team Red — Route 1"
+    assert t2["user"]["track_name"] == "Team Blue — Route 2"
+    assert t3["user"]["track_name"] == "Team Green — Route 3"
 
     # Squad Alpha & Squad Beta see completely different clues & locations
     b1 = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t1['access_token']}"}).json()
     b2 = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t2['access_token']}"}).json()
-    assert b1["clues"][0]["code_name"] == "CASE FILE #01"
-    assert b2["clues"][0]["code_name"] == "SHADOW FILE #01"
+    assert b1["clues"][0]["code_name"] == "CLUE R1"
+    assert b2["clues"][0]["code_name"] == "CLUE B1"
     assert b1["clues"][0]["id"] != b2["clues"][0]["id"]
 
-    # Admin clones Track B into Track C and reassigns Squad Gamma to Track C
+    # Admin clones Route 2 into Route 6 and reassigns Squad Gamma
     admin_token = _login(settings.ADMIN_USERNAME, settings.ADMIN_PASSWORD)
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
 
     tracks_res = client.get("/api/admin/tracks", headers=admin_headers).json()
-    assert len(tracks_res["tracks"]) == 2
+    assert len(tracks_res["tracks"]) == 5
     track_b_id = t2["user"]["track_id"]
 
     cloned = client.post(
         f"/api/admin/tracks/{track_b_id}/clone",
         headers=admin_headers,
-        json={"name": "Track C — Emerald Trail", "description": "Sports Wing -> Rooftop", "color": "#10B981"},
+        json={"name": "Team Emerald — Route 6", "description": "Sports Wing -> Rooftop", "color": "#10B981"},
     )
     assert cloned.status_code == 201
     track_c_id = cloned.json()["track"]["id"]
 
     track_c_clues = client.get(f"/api/admin/clues?track_id={track_c_id}", headers=admin_headers).json()["clues"]
-    assert len(track_c_clues) == 4
+    assert len(track_c_clues) == 5
 
     reassign = client.patch(
         f"/api/admin/teams/{t3['user']['id']}/track",
@@ -191,21 +194,21 @@ def test_multi_track_round_robin_and_admin_workflow():
         json={"track_id": track_c_id},
     )
     assert reassign.status_code == 200
-    assert reassign.json()["track"]["name"] == "Track C — Emerald Trail"
+    assert reassign.json()["track"]["name"] == "Team Emerald — Route 6"
 
     b3 = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t3['access_token']}"}).json()
     assert b3["track"]["id"] == track_c_id
-    assert len(b3["clues"]) == 4
+    assert len(b3["clues"]) == 5
     assert b3["clues"][0]["status"] == "active"
 
-    # Admin edits Track C name & edits its first clue title
+    # Admin edits Route 6 name & edits its first clue title
     upd_track = client.put(
         f"/api/admin/tracks/{track_c_id}",
         headers=admin_headers,
-        json={"name": "Track C — Midnight Rooftop", "description": "Updated route", "color": "#22C55E"},
+        json={"name": "Team Emerald — Midnight Rooftop", "description": "Updated route", "color": "#22C55E"},
     )
     assert upd_track.status_code == 200
-    assert upd_track.json()["track"]["name"] == "Track C — Midnight Rooftop"
+    assert upd_track.json()["track"]["name"] == "Team Emerald — Midnight Rooftop"
 
     first_clue_id = track_c_clues[0]["id"]
     upd_clue = client.put(
@@ -255,7 +258,7 @@ def test_cases_locked_until_admin_unlocks_team_or_all():
     b1_after = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t1['access_token']}"}).json()
     b2_after = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t2['access_token']}"}).json()
     assert b1_after["cases_locked"] is False
-    assert len(b1_after["clues"]) == 4
+    assert len(b1_after["clues"]) == 5
     assert b2_after["cases_locked"] is True  # Team 2 is still locked!
 
     # 4. Admin clicks "Unlock Game for All Teams" -> Team 2 is now unlocked too!
@@ -265,7 +268,64 @@ def test_cases_locked_until_admin_unlocks_team_or_all():
 
     b2_open = client.get("/api/game/caseboard", headers={"Authorization": f"Bearer {t2['access_token']}"}).json()
     assert b2_open["cases_locked"] is False
-    assert len(b2_open["clues"]) == 4
+    assert len(b2_open["clues"]) == 5
     assert b2_open["clues"][0]["status"] == "active"
+
+
+def test_first_finder_bonus_squads_directory_and_admin_delete_team():
+    admin_token = _login(settings.ADMIN_USERNAME, settings.ADMIN_PASSWORD)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    t1 = client.post(
+        "/api/auth/register",
+        json={"username": "first_sq", "password": "pw1234", "team_name": "First Squad", "members": "A, B", "join_code": "NOIR2026"},
+    ).json()
+    t2 = client.post(
+        "/api/auth/register",
+        json={"username": "second_sq", "password": "pw1234", "team_name": "Second Squad", "members": "C, D", "join_code": "NOIR2026"},
+    ).json()
+
+    h1 = {"Authorization": f"Bearer {t1['access_token']}"}
+    h2 = {"Authorization": f"Bearer {t2['access_token']}"}
+
+    # Squads directory isolates other squads' private members
+    squads_res = client.get("/api/game/squads", headers=h1)
+    assert squads_res.status_code == 200
+    squads = squads_res.json()["squads"]
+    assert len(squads) == 2
+    other = next(s for s in squads if not s["is_self"])
+    assert "members" not in other
+    assert other["member_count"] == 2
+
+    # Solve Clue 1 for both squads and approve Team 1 first, then Team 2 -> Team 1 gets higher first-finder bonus
+    c1_t1 = client.get("/api/game/caseboard", headers=h1).json()["clues"][0]["id"]
+    c1_t2 = client.get("/api/game/caseboard", headers=h2).json()["clues"][0]["id"]
+
+    client.post(f"/api/game/clues/{c1_t1}/submit-minigame", headers=h1, json={"answers": {"r1q1": 0, "r1q2": 1}})
+    client.post(f"/api/game/clues/{c1_t2}/submit-minigame", headers=h2, json={"answers": {"b1q1": 0, "b1q2": 2}})
+
+    sub1 = client.post(
+        f"/api/game/clues/{c1_t1}/upload-photo",
+        headers=h1,
+        files={"file": ("p1.jpg", b"\xff\xd8\xff\xe0fakejpegbytes", "image/jpeg")},
+    ).json()["submission"]["id"]
+    sub2 = client.post(
+        f"/api/game/clues/{c1_t2}/upload-photo",
+        headers=h2,
+        files={"file": ("p2.jpg", b"\xff\xd8\xff\xe0fakejpegbytes", "image/jpeg")},
+    ).json()["submission"]["id"]
+
+    rev1 = client.post(f"/api/admin/submissions/{sub1}/review", headers=admin_headers, json={"decision": "approved"}).json()
+    rev2 = client.post(f"/api/admin/submissions/{sub2}/review", headers=admin_headers, json={"decision": "approved"}).json()
+    assert rev1["points_awarded"] > rev2["points_awarded"]
+
+    # Admin deletes Second Squad
+    del_res = client.delete(f"/api/admin/teams/{t2['user']['id']}", headers=admin_headers)
+    assert del_res.status_code == 200
+    assert del_res.json()["deleted"] is True
+
+    squads_after = client.get("/api/game/squads", headers=h1).json()["squads"]
+    assert len(squads_after) == 1
+    assert squads_after[0]["team_name"] == "First Squad"
 
 

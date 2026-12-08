@@ -10,6 +10,20 @@ def parse_iso_dt(value: str | datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+def first_finder_bonus(prior_completions: int) -> int:
+    """
+    Award a speed-order bonus so the first teams to clear a stage earn more points.
+    1st team -> +100, 2nd team -> +60, 3rd team -> +30, 4th+ -> 0.
+    """
+    if prior_completions <= 0:
+        return 100
+    if prior_completions == 1:
+        return 60
+    if prior_completions == 2:
+        return 30
+    return 0
+
+
 def calculate_time_based_points(
     unlocked_at: str | datetime,
     completed_at: str | datetime,

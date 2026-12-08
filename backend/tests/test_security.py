@@ -136,7 +136,7 @@ def test_admin_workflow_status_and_question_bank():
     wf = client.get("/api/admin/workflow-status", headers=headers)
     assert wf.status_code == 200
     workflows = wf.json()["workflows"]
-    assert len(workflows) == 2
+    assert len(workflows) == 5
     assert workflows[0]["nodes"][0]["teams"][0]["team_name"] == "Flow Squad 1"
     assert workflows[1]["nodes"][0]["teams"][0]["team_name"] == "Flow Squad 2"
 
