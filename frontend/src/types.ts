@@ -82,6 +82,14 @@ export type ClueStatus =
   | "rejected"
   | "completed";
 
+export interface GateQuestion {
+  id: string;
+  kind: "text" | "photo";
+  question: string;
+  image_url?: string | null;
+  options: string[];
+}
+
 export interface CaseClue {
   id: string;
   order_index: number;
@@ -92,6 +100,10 @@ export interface CaseClue {
   revealed_clue_text: string | null;
   location_hint: string | null;
   faculty_contact_hint: string;
+  gate_passed?: boolean;
+  gate_locked_until?: string | null;
+  gate_penalty_seconds?: number;
+  gate_questions?: GateQuestion[];
   hint_1?: string | null;
   hint_2?: string | null;
   has_hint_1?: boolean;
@@ -177,6 +189,7 @@ export interface EventSettings {
   final_location: string;
   final_secret_code: string;
   final_bonus_points: number;
+  gate_penalty_seconds?: number;
 }
 
 export interface SquadDirectoryEntry {

@@ -37,6 +37,10 @@ class AuthResponse(BaseModel):
 
 
 # ---------- Gameplay ----------
+class GateSubmitRequest(BaseModel):
+    answers: dict[str, int] = Field(default_factory=dict)
+
+
 class MinigameSubmitRequest(BaseModel):
     answers: dict[str, int] = Field(default_factory=dict)  # trivia
     selected_ids: list[str] = Field(default_factory=list)  # photo_match
@@ -145,3 +149,4 @@ class EventSettingsUpdateRequest(BaseModel):
     final_location: str | None = None
     final_secret_code: str | None = None
     final_bonus_points: int | None = None
+    gate_penalty_seconds: int | None = Field(default=None, ge=0, le=300)

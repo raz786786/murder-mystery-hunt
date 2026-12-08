@@ -31,6 +31,7 @@ class InMemoryRepository:
             "final_location": "CPED Backside",
             "final_secret_code": "CRIMSON-7",
             "final_bonus_points": 1000,
+            "gate_penalty_seconds": 5,
             "updated_at": utc_now_iso(),
         }
 
@@ -667,6 +668,8 @@ class InMemoryRepository:
                 "team_id": team_id,
                 "clue_id": clue_id,
                 "unlocked_at": utc_now_iso(),
+                "gate_passed_at": None,
+                "gate_locked_until": None,
                 "minigame_solved_at": None,
                 "completed_at": None,
                 "points_awarded": 0,

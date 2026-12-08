@@ -24,6 +24,9 @@ ALTER TABLE public.clues ADD COLUMN IF NOT EXISTS track_id UUID REFERENCES publi
 ALTER TABLE public.clues ADD COLUMN IF NOT EXISTS hint_1 TEXT DEFAULT '';
 ALTER TABLE public.clues ADD COLUMN IF NOT EXISTS hint_2 TEXT DEFAULT '';
 ALTER TABLE public.clues ADD COLUMN IF NOT EXISTS evidence_fragment TEXT DEFAULT '';
+ALTER TABLE public.event_settings ADD COLUMN IF NOT EXISTS gate_penalty_seconds INTEGER NOT NULL DEFAULT 5;
+ALTER TABLE public.team_progress ADD COLUMN IF NOT EXISTS gate_passed_at TIMESTAMPTZ;
+ALTER TABLE public.team_progress ADD COLUMN IF NOT EXISTS gate_locked_until TIMESTAMPTZ;
 
 ALTER TABLE public.clues DROP CONSTRAINT IF EXISTS clues_order_index_key;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_clues_track_order ON public.clues (track_id, order_index);
@@ -39,6 +42,7 @@ SET
     final_location = 'CPED Backside',
     final_secret_code = 'CRIMSON-7',
     final_bonus_points = 500,
+    gate_penalty_seconds = 5,
     updated_at = NOW()
 WHERE id = 1;
 

@@ -1,10 +1,11 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 
 from app.auth import get_current_user_payload, require_team
 from app.database import get_repo, utc_now_iso
-from app.schemas import FinalAccusationRequest, MinigameSubmitRequest
+from app.question_bank import generate_gate_questions
+from app.schemas import FinalAccusationRequest, GateSubmitRequest, MinigameSubmitRequest
 from app.scoring import (
     calculate_time_based_points,
     evaluate_minigame,
@@ -148,6 +149,22 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
 
         is_unlocked = clue_status != "locked"
         is_minigame_solved = bool(prog and prog.get("minigame_solved_at"))
+        gate_passed = bool(
+            prog and (prog.get("gate_passed_at") or prog.get("minigame_solved_at") or prog.get("completed_at"))
+        )
+        gate_locked_until = prog.get("gate_locked_until") if (prog and not gate_passed) else None
+        gate_questions_safe = []
+        if is_unlocked and not gate_passed:
+            for gq in generate_gate_questions(clue["id"], team_id):
+                gate_questions_safe.append(
+                    {
+                        "id": gq["id"],
+                        "kind": gq["kind"],
+                        "question": gq["question"],
+                        "image_url": gq["image_url"],
+                        "options": gq["options"],
+                    }
+                )
 
         elapsed_sec = 0
         if prog and prog.get("unlocked_at"):
@@ -155,8 +172,8 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
 
         raw_h1 = clue.get("hint_1") or ""
         raw_h2 = clue.get("hint_2") or ""
-        h1_unlocked = bool(raw_h1) and is_unlocked and (clue_status == "completed" or elapsed_sec >= 180)
-        h2_unlocked = bool(raw_h2) and is_unlocked and (clue_status == "completed" or elapsed_sec >= 360)
+        h1_unlocked = gate_passed and bool(raw_h1) and is_unlocked and (clue_status == "completed" or elapsed_sec >= 180)
+        h2_unlocked = gate_passed and bool(raw_h2) and is_unlocked and (clue_status == "completed" or elapsed_sec >= 360)
 
         frag = clue.get("evidence_fragment") or ""
         revealed_fragment = frag if (clue_status == "completed" and frag) else None
@@ -170,16 +187,28 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
                 "code_name": clue["code_name"],
                 "title": clue["title"] if is_unlocked else "CLASSIFIED CASE FILE",
                 "status": clue_status,
-                "briefing_text": clue["briefing_text"] if is_unlocked else "Solve the preceding case file to unseal this dossier.",
+                "gate_passed": gate_passed if is_unlocked else False,
+                "gate_locked_until": gate_locked_until,
+                "gate_penalty_seconds": int(cfg.get("gate_penalty_seconds", 5)),
+                "gate_questions": gate_questions_safe,
+                "briefing_text": (
+                    clue["briefing_text"]
+                    if (is_unlocked and gate_passed)
+                    else (
+                        "Pass the 2-question General Knowledge clearance check to open this case file."
+                        if is_unlocked
+                        else "Solve the preceding case file to unseal this dossier."
+                    )
+                ),
                 "revealed_clue_text": clue["revealed_clue_text"] if is_minigame_solved else None,
                 "location_hint": clue["location_hint"] if is_minigame_solved else None,
-                "faculty_contact_hint": clue.get("faculty_contact_hint", "") if is_unlocked else "",
+                "faculty_contact_hint": clue.get("faculty_contact_hint", "") if (is_unlocked and gate_passed) else "",
                 "hint_1": raw_h1 if h1_unlocked else None,
                 "hint_2": raw_h2 if h2_unlocked else None,
-                "has_hint_1": bool(raw_h1),
-                "has_hint_2": bool(raw_h2),
-                "hint_1_in_sec": max(0, 180 - elapsed_sec) if (is_unlocked and raw_h1 and not h1_unlocked) else 0,
-                "hint_2_in_sec": max(0, 360 - elapsed_sec) if (is_unlocked and raw_h2 and not h2_unlocked) else 0,
+                "has_hint_1": bool(raw_h1) and gate_passed,
+                "has_hint_2": bool(raw_h2) and gate_passed,
+                "hint_1_in_sec": max(0, 180 - elapsed_sec) if (is_unlocked and gate_passed and raw_h1 and not h1_unlocked) else 0,
+                "hint_2_in_sec": max(0, 360 - elapsed_sec) if (is_unlocked and gate_passed and raw_h2 and not h2_unlocked) else 0,
                 "evidence_fragment": revealed_fragment,
                 "requires_photo_proof": clue.get("requires_photo_proof", True),
                 "photo_prompt": clue.get("photo_prompt", ""),
@@ -190,7 +219,7 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
                 "minigame_solved_at": prog["minigame_solved_at"] if prog else None,
                 "completed_at": prog["completed_at"] if prog else None,
                 "points_awarded": prog["points_awarded"] if prog else 0,
-                "minigame": sanitize_minigame_for_team(clue["minigame"]) if (is_unlocked and clue.get("minigame")) else None,
+                "minigame": sanitize_minigame_for_team(clue["minigame"]) if (is_unlocked and gate_passed and clue.get("minigame")) else None,
                 "latest_photo": latest_photo if is_unlocked else None,
             }
         )
@@ -256,6 +285,71 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
 
 
 @router.post(
+    "/clues/{clue_id}/submit-gate",
+    dependencies=[Depends(rate_limit("gate", max_requests=40, window_seconds=60))],
+)
+def submit_gate(
+    clue_id: str,
+    req: GateSubmitRequest,
+    payload: dict[str, Any] = Depends(require_team),
+):
+    repo = get_repo()
+    team_id = payload["sub"]
+    team = _ensure_active_team(repo, team_id)
+
+    clue = repo.get_clue(clue_id)
+    if not clue:
+        raise HTTPException(status_code=404, detail="Clue not found.")
+    if team.get("track_id") and clue.get("track_id") and clue["track_id"] != team["track_id"]:
+        raise HTTPException(status_code=403, detail="Access denied: this clue belongs to another track.")
+
+    prog = repo.get_progress(team_id, clue_id)
+    if not prog:
+        raise HTTPException(status_code=403, detail="This clue is still locked.")
+
+    if prog.get("gate_passed_at") or prog.get("minigame_solved_at"):
+        return {"passed": True, "message": "Clearance already granted."}
+
+    now_dt = datetime.now(timezone.utc)
+    locked_until = prog.get("gate_locked_until")
+    if locked_until:
+        lock_dt = parse_iso_dt(locked_until)
+        if now_dt < lock_dt:
+            remaining = max(1, int((lock_dt - now_dt).total_seconds()) + 1)
+            return {
+                "passed": False,
+                "penalty_seconds": remaining,
+                "gate_locked_until": locked_until,
+                "message": f"Cooldown active! Wait {remaining}s before retrying.",
+            }
+
+    questions = generate_gate_questions(clue_id, team_id)
+    all_correct = all(
+        str(q["id"]) in req.answers and int(req.answers[str(q["id"])]) == int(q["correct_index"])
+        for q in questions
+    )
+
+    if all_correct:
+        repo.upsert_progress(
+            team_id,
+            clue_id,
+            {"gate_passed_at": now_dt.isoformat(), "gate_locked_until": None},
+        )
+        return {"passed": True, "message": "Clearance granted! Case file unsealed."}
+
+    cfg = repo.get_event_settings()
+    penalty = max(0, int(cfg.get("gate_penalty_seconds", 5)))
+    until_iso = (now_dt + timedelta(seconds=penalty)).isoformat()
+    repo.upsert_progress(team_id, clue_id, {"gate_locked_until": until_iso})
+    return {
+        "passed": False,
+        "penalty_seconds": penalty,
+        "gate_locked_until": until_iso,
+        "message": f"Wrong answer! {penalty}-second penalty before next attempt.",
+    }
+
+
+@router.post(
     "/clues/{clue_id}/submit-minigame",
     dependencies=[Depends(rate_limit("minigame", max_requests=30, window_seconds=60))],
 )
@@ -279,6 +373,12 @@ def submit_minigame(
     prog = repo.get_progress(team_id, clue_id)
     if not prog:
         raise HTTPException(status_code=403, detail="This clue is still locked.")
+
+    if not (prog.get("gate_passed_at") or prog.get("minigame_solved_at")):
+        raise HTTPException(
+            status_code=403,
+            detail="Complete the 2-question General Knowledge clearance check first.",
+        )
 
     if prog.get("minigame_solved_at"):
         return {

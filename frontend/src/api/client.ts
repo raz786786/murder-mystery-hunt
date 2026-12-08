@@ -50,6 +50,12 @@ export const api = {
   // Team Gameplay
   getCaseboard: () => request<any>("/api/game/caseboard"),
 
+  submitGate: (clueId: string, answers: Record<string, number>) =>
+    request<any>(`/api/game/clues/${clueId}/submit-gate`, {
+      method: "POST",
+      body: JSON.stringify({ answers }),
+    }),
+
   submitMinigame: (
     clueId: string,
     payload: { answers?: Record<string, number>; selected_ids?: string[]; pin?: string }

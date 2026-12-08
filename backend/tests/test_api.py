@@ -8,6 +8,15 @@ from fastapi.testclient import TestClient
 from app.config import settings
 from app.database import get_repo
 from app.main import app
+from app.question_bank import generate_gate_questions
+
+
+def _pass_gate(clue_id: str, team_id: str, headers: dict[str, str]):
+    qs = generate_gate_questions(clue_id, team_id)
+    ans = {q["id"]: q["correct_index"] for q in qs}
+    res = client.post(f"/api/game/clues/{clue_id}/submit-gate", headers=headers, json={"answers": ans})
+    assert res.status_code == 200
+    assert res.json()["passed"] is True
 
 
 @pytest.fixture(autouse=True)
@@ -68,8 +77,12 @@ def test_full_murder_mystery_competition_flow():
     assert clues[0]["hint_1"] is None
     assert clues[0]["hint_2"] is None
 
-    # 4. Solve Clue 1 Trivia Minigame
+    # 4. Pass Clue 1 Pre-Clue Gate, then solve Clue 1 Trivia Minigame
     c1_id = clues[0]["id"]
+    assert clues[0]["gate_passed"] is False
+    assert len(clues[0]["gate_questions"]) == 2
+    _pass_gate(c1_id, team_id, team_headers)
+
     solve1 = client.post(
         f"/api/game/clues/{c1_id}/submit-minigame",
         headers=team_headers,
@@ -113,6 +126,7 @@ def test_full_murder_mystery_competition_flow():
     assert board2["team"]["total_points"] > 0
 
     c2_id = clues[1]["id"]
+    _pass_gate(c2_id, team_id, team_headers)
     solve2 = client.post(
         f"/api/game/clues/{c2_id}/submit-minigame",
         headers=team_headers,
@@ -301,6 +315,9 @@ def test_first_finder_bonus_squads_directory_and_admin_delete_team():
     c1_t1 = client.get("/api/game/caseboard", headers=h1).json()["clues"][0]["id"]
     c1_t2 = client.get("/api/game/caseboard", headers=h2).json()["clues"][0]["id"]
 
+    _pass_gate(c1_t1, t1["user"]["id"], h1)
+    _pass_gate(c1_t2, t2["user"]["id"], h2)
+
     client.post(f"/api/game/clues/{c1_t1}/submit-minigame", headers=h1, json={"answers": {"r1q1": 0, "r1q2": 1}})
     client.post(f"/api/game/clues/{c1_t2}/submit-minigame", headers=h2, json={"answers": {"b1q1": 0, "b1q2": 2}})
 
@@ -327,5 +344,57 @@ def test_first_finder_bonus_squads_directory_and_admin_delete_team():
     squads_after = client.get("/api/game/squads", headers=h1).json()["squads"]
     assert len(squads_after) == 1
     assert squads_after[0]["team_name"] == "First Squad"
+
+
+def test_pre_clue_gate_penalty_and_admin_setting():
+    admin_token = _login(settings.ADMIN_USERNAME, settings.ADMIN_PASSWORD)
+    admin_headers = {"Authorization": f"Bearer {admin_token}"}
+
+    # Admin updates penalty setting to 7 seconds
+    upd = client.patch("/api/admin/settings", headers=admin_headers, json={"gate_penalty_seconds": 7})
+    assert upd.status_code == 200
+    assert upd.json()["settings"]["gate_penalty_seconds"] == 7
+
+    reg = client.post(
+        "/api/auth/register",
+        json={"username": "gate_sq", "password": "pw1234", "team_name": "Gate Squad", "join_code": "NOIR2026"},
+    ).json()
+    headers = {"Authorization": f"Bearer {reg['access_token']}"}
+    team_id = reg["user"]["id"]
+
+    board = client.get("/api/game/caseboard", headers=headers).json()
+    clue = board["clues"][0]
+    assert clue["gate_passed"] is False
+    assert clue["gate_penalty_seconds"] == 7
+    assert clue["minigame"] is None  # hidden until gate is passed!
+
+    # Cannot skip gate directly
+    blocked = client.post(
+        f"/api/game/clues/{clue['id']}/submit-minigame",
+        headers=headers,
+        json={"answers": {"r1q1": 0, "r1q2": 1}},
+    )
+    assert blocked.status_code == 403
+
+    # Wrong gate answer triggers 7-second penalty
+    qs = generate_gate_questions(clue["id"], team_id)
+    wrong_ans = {q["id"]: (q["correct_index"] + 1) % 4 for q in qs}
+    fail_res = client.post(
+        f"/api/game/clues/{clue['id']}/submit-gate",
+        headers=headers,
+        json={"answers": wrong_ans},
+    )
+    assert fail_res.status_code == 200
+    assert fail_res.json()["passed"] is False
+    assert fail_res.json()["penalty_seconds"] == 7
+
+    # Immediate retry during cooldown is blocked
+    retry_res = client.post(
+        f"/api/game/clues/{clue['id']}/submit-gate",
+        headers=headers,
+        json={"answers": {q["id"]: q["correct_index"] for q in qs}},
+    )
+    assert retry_res.status_code == 200
+    assert retry_res.json()["passed"] is False
 
 

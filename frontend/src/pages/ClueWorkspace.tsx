@@ -46,11 +46,66 @@ export const ClueWorkspace: React.FC<Props> = ({
 }) => {
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [gateAnswers, setGateAnswers] = useState<Record<string, number>>({});
+  const [gateSubmitting, setGateSubmitting] = useState(false);
+  const [gateLockUntilMs, setGateLockUntilMs] = useState<number>(0);
+  const [penaltyLeft, setPenaltyLeft] = useState(0);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
 
+  const isGatePassed = clue.gate_passed !== false;
   const isSolved = Boolean(clue.minigame_solved_at);
   const isCompleted = clue.status === "completed";
+
+  useEffect(() => {
+    setGateAnswers({});
+    setFeedback(null);
+    if (clue.gate_locked_until) {
+      setGateLockUntilMs(new Date(clue.gate_locked_until).getTime());
+    } else {
+      setGateLockUntilMs(0);
+    }
+  }, [clue.id, clue.gate_locked_until]);
+
+  useEffect(() => {
+    const updatePenalty = () => {
+      if (!gateLockUntilMs) {
+        setPenaltyLeft(0);
+        return;
+      }
+      const rem = Math.max(0, Math.ceil((gateLockUntilMs - Date.now()) / 1000));
+      setPenaltyLeft(rem);
+    };
+    updatePenalty();
+    if (!gateLockUntilMs) return;
+    const id = setInterval(updatePenalty, 250);
+    return () => clearInterval(id);
+  }, [gateLockUntilMs]);
+
+  const handleGateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (penaltyLeft > 0) return;
+    setGateSubmitting(true);
+    setFeedback(null);
+    try {
+      const res = await api.submitGate(clue.id, gateAnswers);
+      if (res.passed) {
+        setFeedback({ type: "success", text: res.message });
+        await onRefresh();
+      } else {
+        if (res.gate_locked_until) {
+          setGateLockUntilMs(new Date(res.gate_locked_until).getTime());
+        } else if (res.penalty_seconds) {
+          setGateLockUntilMs(Date.now() + Number(res.penalty_seconds) * 1000);
+        }
+        setFeedback({ type: "error", text: res.message });
+      }
+    } catch (err: any) {
+      setFeedback({ type: "error", text: err.message || "Clearance check failed." });
+    } finally {
+      setGateSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     if (!clue.unlocked_at) {
@@ -142,6 +197,94 @@ export const ClueWorkspace: React.FC<Props> = ({
 
         <p className="mt-5 text-sm leading-relaxed text-[#DDD5C7]">{clue.briefing_text}</p>
 
+        {/* Pre-Clue General Knowledge / Famous Personality Gate */}
+        {!isGatePassed && clue.gate_questions && clue.gate_questions.length > 0 ? (
+          <form onSubmit={handleGateSubmit} className="mt-6 space-y-5">
+            <div className="rounded-xl border border-[#D4A359]/40 bg-[#D4A359]/10 px-4 py-3 text-xs text-[#E8C688]">
+              <strong>PRE-CLUE CLEARANCE CHECK:</strong> Answer both quick General Knowledge questions
+              correctly to open this case file. Wrong answers trigger a{" "}
+              <strong>{clue.gate_penalty_seconds ?? 5}-second</strong> cooldown penalty.
+            </div>
+
+            {feedback && (
+              <div
+                className={`rounded-xl border px-4 py-3 text-xs font-medium ${
+                  feedback.type === "success"
+                    ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-200"
+                    : "border-[#C81D25]/60 bg-[#C81D25]/15 text-[#FFD4D6]"
+                }`}
+              >
+                {feedback.text}
+              </div>
+            )}
+
+            {penaltyLeft > 0 && (
+              <div className="flex items-center justify-between rounded-xl border border-[#C81D25] bg-[#C81D25]/20 px-4 py-3 font-mono-case text-xs font-bold text-[#FFD4D6]">
+                <span>PENALTY COOLDOWN ACTIVE — PLEASE WAIT</span>
+                <span className="rounded bg-black/50 px-2.5 py-1 text-sm text-white">{penaltyLeft}s</span>
+              </div>
+            )}
+
+            <div className="space-y-4">
+              {clue.gate_questions.map((gq, qIdx) => (
+                <div
+                  key={gq.id}
+                  className="rounded-xl border border-white/10 bg-black/40 p-4 space-y-3"
+                >
+                  <div className="font-mono-case text-[10px] font-bold uppercase tracking-wider text-[#D4A359]">
+                    Question {qIdx + 1} • {gq.kind === "photo" ? "Famous Personality" : "Engineering & GK"}
+                  </div>
+                  <div className="text-sm font-semibold text-white">{gq.question}</div>
+                  {gq.image_url && (
+                    <div className="overflow-hidden rounded-xl border border-[#D4A359]/30 bg-black/60 max-w-xs">
+                      <img
+                        src={gq.image_url}
+                        alt="Famous personality"
+                        className="h-48 w-full object-cover object-top"
+                      />
+                    </div>
+                  )}
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {gq.options.map((opt, optIdx) => {
+                      const selected = gateAnswers[gq.id] === optIdx;
+                      return (
+                        <button
+                          key={optIdx}
+                          type="button"
+                          onClick={() => setGateAnswers((prev) => ({ ...prev, [gq.id]: optIdx }))}
+                          className={`rounded-lg border px-3 py-2.5 text-left text-xs font-medium transition ${
+                            selected
+                              ? "border-[#D4A359] bg-[#D4A359]/20 text-white"
+                              : "border-white/10 bg-white/[0.03] text-[#C8C0B0] hover:border-white/30 hover:text-white"
+                          }`}
+                        >
+                          {opt}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <button
+              type="submit"
+              disabled={
+                gateSubmitting ||
+                penaltyLeft > 0 ||
+                Object.keys(gateAnswers).length < clue.gate_questions.length
+              }
+              className="w-full rounded-xl bg-gradient-to-r from-[#C81D25] to-[#E5383B] py-3 font-mono-case text-xs font-bold uppercase tracking-wider text-white shadow-lg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {penaltyLeft > 0
+                ? `Retry Locked (${penaltyLeft}s)...`
+                : gateSubmitting
+                  ? "Verifying..."
+                  : "Unlock Case File"}
+            </button>
+          </form>
+        ) : (
+          <>
         {/* Timed Hints Section */}
         {(clue.has_hint_1 || clue.has_hint_2) && (
           <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -316,6 +459,8 @@ export const ClueWorkspace: React.FC<Props> = ({
               )
             )}
           </div>
+        )}
+          </>
         )}
       </div>
     </div>
