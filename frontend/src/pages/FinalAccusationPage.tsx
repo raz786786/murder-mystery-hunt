@@ -39,7 +39,7 @@ export const FinalAccusationPage: React.FC<Props> = ({
   const [weapon, setWeapon] = useState("");
   const [location, setLocation] = useState("");
   const [secretCode, setSecretCode] = useState("");
-  const [showDossier, setShowDossier] = useState(false);
+  const [showDossier, setShowDossier] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 
@@ -198,13 +198,18 @@ export const FinalAccusationPage: React.FC<Props> = ({
                     {routeClues.map((c) => (
                       <div
                         key={c.id}
-                        className="rounded-lg border border-white/10 bg-black/40 p-3 text-xs"
+                        className="rounded-lg border border-white/10 bg-black/40 p-3 text-xs space-y-1.5"
                       >
                         <div className="font-mono-case text-[10px] font-bold text-[#D4A359]">
                           {c.code_name} — {c.title}
                         </div>
+                        {c.briefing_text && (
+                          <p className="text-[#C8C0B0]">{c.briefing_text}</p>
+                        )}
                         {c.revealed_clue_text && (
-                          <p className="mt-1 text-[#E8DFCA]">{c.revealed_clue_text}</p>
+                          <p className="text-[#E8DFCA] border-t border-white/10 pt-1.5">
+                            <strong className="text-emerald-300">Decoded:</strong> {c.revealed_clue_text}
+                          </p>
                         )}
                       </div>
                     ))}

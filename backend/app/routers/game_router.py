@@ -540,7 +540,11 @@ def submit_final_accusation(
     cfg = repo.get_event_settings()
     norm = lambda v: " ".join(str(v).strip().lower().split())
     suspect_ok = norm(req.suspect) == norm(cfg["final_suspect"])
-    weapon_ok = norm(req.weapon) == norm(cfg["final_weapon"])
+    configured_weapon = norm(cfg["final_weapon"])
+    accepted_weapons = {configured_weapon}
+    if configured_weapon == "poisoned tea in a thermos":
+        accepted_weapons.add("poisoned tea")
+    weapon_ok = norm(req.weapon) in accepted_weapons
     location_ok = norm(req.location) == norm(cfg["final_location"])
     expected_code = norm(cfg.get("final_secret_code", ""))
     code_ok = (not expected_code) or (norm(req.secret_code) == expected_code)
