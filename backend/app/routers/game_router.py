@@ -200,6 +200,7 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
     final_unlocked = len(clues) > 0 and completed_count == len(clues)
 
     all_evidence_fragments: list[dict[str, str]] = []
+    final_convergence_clue: str | None = None
     if final_unlocked:
         tracks_by_id = {tr["id"]: tr for tr in repo.list_tracks()}
         for c in repo.list_clues():
@@ -212,6 +213,13 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
                         "fragment": frag_txt,
                     }
                 )
+        final_convergence_clue = (
+            "All 5 routes converge at CPED Backside. Combine the 5 fragments below: "
+            "the Professor's red cup held only coloured water, while a thermos of poisoned tea was delivered "
+            "at 2:15 PM with a note signed 'O' — from the 'friend in uniform' who carries a green pen, "
+            "holds the master key, and sent every message to your squad. "
+            "Use the fragments and the opening case briefing (folder code) to submit your Final Accusation."
+        )
 
     return {
         "event": {
@@ -237,6 +245,7 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
         "clues": case_files,
         "collected_fragments": collected_fragments,
         "all_evidence_fragments": all_evidence_fragments,
+        "final_convergence_clue": final_convergence_clue,
         "completed_count": completed_count,
         "total_clues": len(clues),
         "final_unlocked": final_unlocked,

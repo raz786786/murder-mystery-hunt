@@ -14,6 +14,7 @@ interface Props {
   hasSolved: boolean;
   finalTwist: FinalTwist | null;
   allFragments?: Array<{ route: string; fragment: string }>;
+  finalClue?: string | null;
   onBack: () => void;
   onRefresh: () => Promise<void>;
 }
@@ -23,6 +24,7 @@ export const FinalAccusationPage: React.FC<Props> = ({
   hasSolved,
   finalTwist,
   allFragments = [],
+  finalClue = null,
   onBack,
   onRefresh,
 }) => {
@@ -112,6 +114,15 @@ export const FinalAccusationPage: React.FC<Props> = ({
           </div>
         ) : (
           <>
+            {finalClue && (
+              <div className="mt-6 rounded-xl border border-[#C81D25]/60 bg-[#C81D25]/10 p-4 text-xs leading-relaxed text-[#F7F1E8]">
+                <div className="mb-1.5 font-mono-case text-[11px] font-bold uppercase tracking-wider text-[#FF8A8E]">
+                  Final Clue — CPED Backside Convergence
+                </div>
+                <p>{finalClue}</p>
+              </div>
+            )}
+
             {allFragments.length > 0 && (
               <div className="mt-6 rounded-xl border border-[#D4A359]/40 bg-black/50 p-4">
                 <div className="mb-2.5 font-mono-case text-[11px] font-bold uppercase tracking-wider text-[#E8C688]">
