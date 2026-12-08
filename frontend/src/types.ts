@@ -124,6 +124,7 @@ export interface CaseboardResponse {
   cases_locked?: boolean;
   clues: CaseClue[];
   collected_fragments?: string[];
+  all_evidence_fragments?: Array<{ route: string; fragment: string }>;
   completed_count: number;
   total_clues: number;
   final_unlocked: boolean;

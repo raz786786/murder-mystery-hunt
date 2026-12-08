@@ -199,6 +199,20 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
     has_solved_final = any(a.get("is_correct") for a in accusations)
     final_unlocked = len(clues) > 0 and completed_count == len(clues)
 
+    all_evidence_fragments: list[dict[str, str]] = []
+    if final_unlocked:
+        tracks_by_id = {tr["id"]: tr for tr in repo.list_tracks()}
+        for c in repo.list_clues():
+            frag_txt = (c.get("evidence_fragment") or "").strip()
+            if frag_txt:
+                tr_obj = tracks_by_id.get(c.get("track_id"))
+                all_evidence_fragments.append(
+                    {
+                        "route": tr_obj["name"] if tr_obj else "Route",
+                        "fragment": frag_txt,
+                    }
+                )
+
     return {
         "event": {
             "event_title": cfg["event_title"],
@@ -222,6 +236,7 @@ def get_caseboard(payload: dict[str, Any] = Depends(require_team)):
         "cases_locked": False,
         "clues": case_files,
         "collected_fragments": collected_fragments,
+        "all_evidence_fragments": all_evidence_fragments,
         "completed_count": completed_count,
         "total_clues": len(clues),
         "final_unlocked": final_unlocked,

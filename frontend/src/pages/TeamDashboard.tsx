@@ -144,6 +144,7 @@ export const TeamDashboard: React.FC<Props> = ({ openActiveSignal = 0, onOpenLea
         bonusPoints={board.event.final_bonus_points}
         hasSolved={board.has_solved_final}
         finalTwist={board.final_twist || null}
+        allFragments={board.all_evidence_fragments || []}
         onBack={() => setShowFinal(false)}
         onRefresh={loadBoard}
       />

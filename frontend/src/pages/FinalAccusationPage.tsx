@@ -13,6 +13,7 @@ interface Props {
   bonusPoints: number;
   hasSolved: boolean;
   finalTwist: FinalTwist | null;
+  allFragments?: Array<{ route: string; fragment: string }>;
   onBack: () => void;
   onRefresh: () => Promise<void>;
 }
@@ -21,6 +22,7 @@ export const FinalAccusationPage: React.FC<Props> = ({
   bonusPoints,
   hasSolved,
   finalTwist,
+  allFragments = [],
   onBack,
   onRefresh,
 }) => {
@@ -109,7 +111,29 @@ export const FinalAccusationPage: React.FC<Props> = ({
             )}
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <>
+            {allFragments.length > 0 && (
+              <div className="mt-6 rounded-xl border border-[#D4A359]/40 bg-black/50 p-4">
+                <div className="mb-2.5 font-mono-case text-[11px] font-bold uppercase tracking-wider text-[#E8C688]">
+                  Combined Evidence Fragments (From All 5 Campus Routes)
+                </div>
+                <div className="space-y-2">
+                  {allFragments.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs leading-relaxed text-[#E8DFCA]"
+                    >
+                      <span className="mr-2 font-mono-case text-[10px] font-bold uppercase text-[#D4A359]">
+                        [{item.route}]
+                      </span>
+                      {item.fragment}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
             {result && (
               <div
                 className={`rounded-xl border px-4 py-3 text-xs font-medium ${
@@ -180,6 +204,7 @@ export const FinalAccusationPage: React.FC<Props> = ({
               {submitting ? "Delivering Verdict..." : "Submit Final Accusation"}
             </button>
           </form>
+          </>
         )}
       </div>
     </div>
