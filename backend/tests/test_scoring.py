@@ -59,6 +59,13 @@ def test_evaluate_pin_code_case_insensitive():
     ok_loc, _, _ = evaluate_minigame("pin_code", {"secret_pin": "DS Lab"}, {"pin": "  ds   lab "})
     assert ok_loc is True
 
+    ok_alt, _, _ = evaluate_minigame(
+        "pin_code",
+        {"secret_pin": "DS Lab", "accepted_pins": ["Go to DS Lab", "DSLab"]},
+        {"pin": "go to ds lab"},
+    )
+    assert ok_alt is True
+
     bad, _, _ = evaluate_minigame("pin_code", cfg, {"pin": "0000"})
     assert bad is False
 
