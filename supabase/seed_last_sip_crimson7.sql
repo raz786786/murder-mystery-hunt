@@ -96,7 +96,7 @@ BEGIN
      'First letters spell NOTICE. Add "Board" and put "Faculty" in front.',
      '', TRUE, 'Hold up any object as "evidence" and inspect it with a pretend magnifying glass.', 600, 150, 5),
     (r4, t_red, 4, 'CLUE R4', 'Faculty Notice Board — Acrostic Log Entry',
-     'Officer''s message: "Read this log. Take the FIRST letter of every line." U - Unlocked at 10:45 PM, Admin Office swallowed a folder. / P - Pens were found near the desk. / S - Someone had entered before the Professor. / T - The cup was already waiting in the Lobby. / A - An anonymous message arrived at midnight. / I - Ink stains were found on the folder. / R - Rumours say the Witness saw everything. / S - Silence followed the collapse.',
+     'Officer''s message: "Read this log. Take the FIRST letter of every entry (then add Corridor)." 1) Unlocked at 10:45 PM, Admin Office swallowed a folder. / 2) Pens were found near the desk. / 3) Someone had entered before the Professor. / 4) The cup was already waiting in the Lobby. / 5) An anonymous message arrived at midnight. / 6) Ink stains were found on the folder. / 7) Rumours say the Witness saw everything. / 8) Silence followed the collapse.',
      'First letters spell UPSTAIRS! Head to the Upstairs Corridor.', 'Faculty Notice Board -> Next: Upstairs Corridor',
      'Look only at the first letters going down.',
      'They spell UPSTAIRS. Which corridor is upstairs?',
@@ -109,11 +109,11 @@ BEGIN
      'WATER — The ''poisoned'' cup held only coloured water. The Professor''s collapse was staged.', TRUE, 'Freeze like suspects in a police line-up. Hold a number card or paper with your team number.', 750, 250, 5);
 
     INSERT INTO public.minigames (clue_id, type, title, instructions, config) VALUES
-    (r1, 'pin_code', 'Decode Next Location', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"DS Lab","hint":"3 steps back in the alphabet."}'::jsonb),
-    (r2, 'pin_code', 'Unscramble Location', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Classroom 1","hint":"SCOOLRSAM + 1"}'::jsonb),
-    (r3, 'pin_code', 'Acrostic Location', 'Type the full next campus location.', '{"prompt":"Next Location:","secret_pin":"Faculty Notice Board","hint":"Faculty + NOTICE + Board"}'::jsonb),
-    (r4, 'pin_code', 'Log Acrostic Location', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Upstairs Corridor","hint":"UPSTAIRS + Corridor"}'::jsonb),
-    (r5, 'pin_code', 'Mirror Destination', 'Type the final campus destination.', '{"prompt":"Final Destination:","secret_pin":"CPED Backside","hint":"Read from right to left."}'::jsonb);
+    (r1, 'pin_code', 'Decode Next Location', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"DS Lab","hint":"Shift each letter 3 steps back in the alphabet."}'::jsonb),
+    (r2, 'pin_code', 'Unscramble Location', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Classroom 1","hint":"Unscramble the room name and add 1."}'::jsonb),
+    (r3, 'pin_code', 'Acrostic Location', 'Type the full next campus location.', '{"prompt":"Next Location:","secret_pin":"Faculty Notice Board","hint":"Solve the 6 words and read their first letters top to bottom."}'::jsonb),
+    (r4, 'pin_code', 'Log Acrostic Location', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Upstairs Corridor","hint":"Take the first letter of each log entry, then add Corridor."}'::jsonb),
+    (r5, 'pin_code', 'Mirror Destination', 'Type the final campus destination.', '{"prompt":"Final Destination:","secret_pin":"CPED Backside","hint":"Read the message from right to left."}'::jsonb);
 
     -- ========================================================================
     -- ROUTE 2: TEAM BLUE (BLUE FILE TRAIL)
@@ -151,11 +151,11 @@ BEGIN
      'FRIEND — The Professor received secret notes from ''a friend in uniform'' telling him to fake the poisoning. He was manipulated.', TRUE, 'Sneak across the room like spies carrying a secret file (any folder).', 750, 250, 5);
 
     INSERT INTO public.minigames (clue_id, type, title, instructions, config) VALUES
-    (b1, 'pin_code', 'Solve the Riddle', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Networking Lab","hint":"Connected computers."}'::jsonb),
-    (b2, 'pin_code', 'Decode A1Z26 Cipher', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Main Lobby","hint":"13-1-9-14 = MAIN"}'::jsonb),
-    (b3, 'pin_code', 'Memory Test Location', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"ES Lab","hint":"E + S + Lab"}'::jsonb),
-    (b4, 'pin_code', 'Decode Morse Code', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Admin Office","hint":"A-D-M-I-N ..."}'::jsonb),
-    (b5, 'pin_code', 'Unscramble Destination', 'Type the final campus destination.', '{"prompt":"Final Destination:","secret_pin":"CPED Backside","hint":"Unscramble NOW BACKSIDE GO CPED TO"}'::jsonb);
+    (b1, 'pin_code', 'Solve the Riddle', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Networking Lab","hint":"Think about how computers connect."}'::jsonb),
+    (b2, 'pin_code', 'Decode A1Z26 Cipher', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Main Lobby","hint":"Convert each number to its letter (A=1, B=2 ... Z=26)."}'::jsonb),
+    (b3, 'pin_code', 'Memory Test Location', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"ES Lab","hint":"Recall the cup colour and file codename from the briefing."}'::jsonb),
+    (b4, 'pin_code', 'Decode Morse Code', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Admin Office","hint":"Use a standard Morse code chart (. = dot, - = dash)."}'::jsonb),
+    (b5, 'pin_code', 'Unscramble Destination', 'Type the final campus destination.', '{"prompt":"Final Destination:","secret_pin":"CPED Backside","hint":"Reorder the shuffled words into a campus destination."}'::jsonb);
 
     -- ========================================================================
     -- ROUTE 3: TEAM GREEN (GREEN INK TRAIL)
@@ -193,10 +193,10 @@ BEGIN
      'GREEN — The forged pages in the CRIMSON-7 file were written in GREEN ink. Only one suspect carries a green pen.', TRUE, 'Everyone holds up something GREEN and smiles.', 750, 250, 5);
 
     INSERT INTO public.minigames (clue_id, type, title, instructions, config) VALUES
-    (g1, 'pin_code', 'Decode Atbash Cipher', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Upstairs Corridor","hint":"A=Z, B=Y..."}'::jsonb),
-    (g2, 'pin_code', 'Solve Office Riddle', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Admin Office","hint":"Short for administration."}'::jsonb),
-    (g3, 'pin_code', 'First-Letter Acrostic', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Classroom 1","hint":"C-L-A-S-S-R-O-O-M 1"}'::jsonb),
-    (g4, 'pin_code', 'Unscramble Lab', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"DS Lab","hint":"DS + LAB"}'::jsonb),
+    (g1, 'pin_code', 'Decode Atbash Cipher', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Upstairs Corridor","hint":"Flip the alphabet: A=Z, B=Y, C=X..."}'::jsonb),
+    (g2, 'pin_code', 'Solve Office Riddle', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Admin Office","hint":"Which office did the Professor enter at 10:45 PM?"}'::jsonb),
+    (g3, 'pin_code', 'First-Letter Acrostic', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Classroom 1","hint":"Take the first letter of each word and add 1."}'::jsonb),
+    (g4, 'pin_code', 'Unscramble Lab', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"DS Lab","hint":"Unscramble the 5 letters to name the lab."}'::jsonb),
     (g5, 'pin_code', 'Caesar +1 Destination', 'Type the final campus destination.', '{"prompt":"Final Destination:","secret_pin":"CPED Backside","hint":"Shift each letter back by 1."}'::jsonb);
 
     -- ========================================================================
@@ -235,11 +235,11 @@ BEGIN
      'MASTER — The Admin Office was opened at 11:29 PM with a MASTER KEY. Only one suspect owns one.', TRUE, 'Cross arms, wear sunglasses and pose like "Witness Protection" agents.', 750, 250, 5);
 
     INSERT INTO public.minigames (clue_id, type, title, instructions, config) VALUES
-    (y1, 'pin_code', 'Memory Riddle', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Admin Office","hint":"Starts with Ad..."}'::jsonb),
-    (y2, 'pin_code', 'Decode ROT13', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"DS Lab","hint":"TB GB = GO TO"}'::jsonb),
-    (y3, 'pin_code', 'Remove the X', 'Type the next campus location (use digit 2).', '{"prompt":"Next Location:","secret_pin":"Classroom 2","hint":"Classroom + 2"}'::jsonb),
+    (y1, 'pin_code', 'Memory Riddle', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Admin Office","hint":"Check the opening briefing for the 10:45 PM office."}'::jsonb),
+    (y2, 'pin_code', 'Decode ROT13', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"DS Lab","hint":"Shift each letter by 13 places (A<->N, B<->O)."}'::jsonb),
+    (y3, 'pin_code', 'Remove the X', 'Type the next campus location (use digit 2).', '{"prompt":"Next Location:","secret_pin":"Classroom 2","hint":"Delete every X from the message."}'::jsonb),
     (y4, 'pin_code', 'Reverse the Words', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Networking Lab","hint":"Read each word backwards."}'::jsonb),
-    (y5, 'pin_code', 'Witness Location', 'Type the final campus destination.', '{"prompt":"Final Destination:","secret_pin":"CPED Backside","hint":"Where the Faculty Witness waits."}'::jsonb);
+    (y5, 'pin_code', 'Witness Location', 'Type the final campus destination.', '{"prompt":"Final Destination:","secret_pin":"CPED Backside","hint":"Where the Faculty Witness is scheduled to testify."}'::jsonb);
 
     -- ========================================================================
     -- ROUTE 5: TEAM BLACK (BLACK CLOCK TRAIL)
@@ -277,11 +277,11 @@ BEGIN
      'THERMOS — At 2:15 PM a thermos of ''calming tea'' was delivered to the Faculty Witness at CPED Backside. The note was signed with a single letter: O.', TRUE, 'Whisper-chain selfie: one team member whispers a "secret" into another''s ear while the rest look suspicious.', 750, 250, 5);
 
     INSERT INTO public.minigames (clue_id, type, title, instructions, config) VALUES
-    (k1, 'pin_code', 'Solve Clock Riddle', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Main Lobby","hint":"Where the Professor collapsed."}'::jsonb),
-    (k2, 'pin_code', 'Solve Word Rebus', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Networking Lab","hint":"NET + WORK + ING + LAB"}'::jsonb),
-    (k3, 'pin_code', 'Solve Board Riddle', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Faculty Notice Board","hint":"Faculty + Notice + Board"}'::jsonb),
-    (k4, 'pin_code', 'Solve Number Riddle', 'Type the next campus location (use digit 2).', '{"prompt":"Next Location:","secret_pin":"Classroom 2","hint":"Classroom + 2"}'::jsonb),
-    (k5, 'pin_code', 'Unscramble Destination', 'Type the final campus destination.', '{"prompt":"Final Destination:","secret_pin":"CPED Backside","hint":"CPED + BACKSIDE"}'::jsonb);
+    (k1, 'pin_code', 'Solve Clock Riddle', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Main Lobby","hint":"Where the Professor collapsed at 11:00 PM."}'::jsonb),
+    (k2, 'pin_code', 'Solve Word Rebus', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Networking Lab","hint":"Solve each mini-clue and combine the parts."}'::jsonb),
+    (k3, 'pin_code', 'Solve Board Riddle', 'Type the next campus location.', '{"prompt":"Next Location:","secret_pin":"Faculty Notice Board","hint":"Where do faculty pin campus announcements?"}'::jsonb),
+    (k4, 'pin_code', 'Solve Number Riddle', 'Type the next campus location (use digit 2).', '{"prompt":"Next Location:","secret_pin":"Classroom 2","hint":"Count the letters in PROFESSOR and subtract 7."}'::jsonb),
+    (k5, 'pin_code', 'Unscramble Destination', 'Type the final campus destination.', '{"prompt":"Final Destination:","secret_pin":"CPED Backside","hint":"Unscramble KISBCEAD and put CPED in front."}'::jsonb);
 END $$;
 
 -- D. Ensure RLS & service_role permissions are intact
