@@ -72,6 +72,8 @@ def list_submissions(
                 "clue_code_name": clue.get("code_name", ""),
                 "clue_title": clue.get("title", "Unknown Clue"),
                 "clue_order_index": clue.get("order_index", 0),
+                "clue_photo_prompt": clue.get("photo_prompt", ""),
+                "clue_location_hint": clue.get("location_hint", ""),
             }
         )
     return {"submissions": enriched}

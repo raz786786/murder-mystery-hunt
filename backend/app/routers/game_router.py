@@ -605,6 +605,12 @@ def submit_final_accusation(
 
     return {
         "is_correct": is_correct,
+        "field_results": {
+            "suspect": suspect_ok,
+            "weapon": weapon_ok,
+            "location": location_ok,
+            "secret_code": code_ok,
+        },
         "points_awarded": points_awarded,
         "message": (
             f"CASE SOLVED! You earned +{points_awarded} bonus points!"

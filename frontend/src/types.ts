@@ -72,6 +72,8 @@ export interface PhotoSubmission {
   clue_code_name?: string;
   clue_title?: string;
   clue_order_index?: number;
+  clue_photo_prompt?: string;
+  clue_location_hint?: string;
 }
 
 export type ClueStatus =

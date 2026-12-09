@@ -761,6 +761,20 @@ export const AdminDashboard: React.FC = () => {
                       </span>
                     </div>
 
+                    {sub.clue_photo_prompt && (
+                      <div className="rounded-lg border border-[#D4A359]/30 bg-[#D4A359]/10 p-2.5 text-xs text-[#E8DFCA]">
+                        <div className="font-mono-case text-[10px] font-bold uppercase text-[#D4A359]">
+                          Photo Condition to Verify
+                        </div>
+                        <p className="mt-0.5">{sub.clue_photo_prompt}</p>
+                        {sub.clue_location_hint && (
+                          <div className="mt-1 font-mono-case text-[10px] text-[#B8B0A0]">
+                            Location: {sub.clue_location_hint}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     {sub.caption && (
                       <p className="rounded-lg bg-black/40 p-2.5 text-xs italic text-[#D4C9B8]">
                         "{sub.caption}"

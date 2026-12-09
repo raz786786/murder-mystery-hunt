@@ -42,6 +42,12 @@ export const FinalAccusationPage: React.FC<Props> = ({
   const [showDossier, setShowDossier] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const [fieldResults, setFieldResults] = useState<{
+    suspect?: boolean;
+    weapon?: boolean;
+    location?: boolean;
+    secret_code?: boolean;
+  } | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,6 +60,7 @@ export const FinalAccusationPage: React.FC<Props> = ({
         location,
         secret_code: secretCode,
       });
+      setFieldResults(res.field_results || null);
       setResult({ ok: res.is_correct, message: res.message });
       await onRefresh();
     } catch (err: any) {
@@ -61,6 +68,28 @@ export const FinalAccusationPage: React.FC<Props> = ({
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const inputCls = (field: "suspect" | "weapon" | "location" | "secret_code", extra = "") => {
+    const status = fieldResults?.[field];
+    const borderBg =
+      status === true
+        ? "border-emerald-500 bg-emerald-500/10 focus:border-emerald-400"
+        : status === false
+          ? "border-[#C81D25] bg-[#C81D25]/15 focus:border-[#E5383B]"
+          : "border-white/15 bg-black/50 focus:border-[#D4A359]";
+    return `w-full rounded-xl border px-4 py-2.5 text-sm text-white focus:outline-none ${borderBg} ${extra}`;
+  };
+
+  const statusBadge = (field: "suspect" | "weapon" | "location" | "secret_code") => {
+    const status = fieldResults?.[field];
+    if (status === true) {
+      return <span className="font-mono-case text-[10px] font-bold text-emerald-400">✓ CORRECT</span>;
+    }
+    if (status === false) {
+      return <span className="font-mono-case text-[10px] font-bold text-[#FF6B70]">✕ INCORRECT</span>;
+    }
+    return null;
   };
 
   return (
@@ -232,51 +261,75 @@ export const FinalAccusationPage: React.FC<Props> = ({
             )}
 
             <div>
-              <label className="mb-1 block font-mono-case text-xs uppercase text-[#D4A359]">
-                Who is the Killer? (Suspect Name)
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="font-mono-case text-xs uppercase text-[#D4A359]">
+                  Who is the Killer? (Suspect Name)
+                </label>
+                {statusBadge("suspect")}
+              </div>
               <input
                 required
                 value={suspect}
-                onChange={(e) => setSuspect(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white focus:border-[#D4A359] focus:outline-none"
+                onChange={(e) => {
+                  setSuspect(e.target.value);
+                  setFieldResults((prev) => (prev ? { ...prev, suspect: undefined } : prev));
+                }}
+                className={inputCls("suspect")}
               />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block font-mono-case text-xs uppercase text-[#D4A359]">
-                  Murder Weapon
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="font-mono-case text-xs uppercase text-[#D4A359]">
+                    Murder Weapon
+                  </label>
+                  {statusBadge("weapon")}
+                </div>
                 <input
                   required
                   value={weapon}
-                  onChange={(e) => setWeapon(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white focus:border-[#D4A359] focus:outline-none"
+                  onChange={(e) => {
+                    setWeapon(e.target.value);
+                    setFieldResults((prev) => (prev ? { ...prev, weapon: undefined } : prev));
+                  }}
+                  className={inputCls("weapon")}
                 />
               </div>
 
               <div>
-                <label className="mb-1 block font-mono-case text-xs uppercase text-[#D4A359]">
-                  Crime Scene Location
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="font-mono-case text-xs uppercase text-[#D4A359]">
+                    Crime Scene Location
+                  </label>
+                  {statusBadge("location")}
+                </div>
                 <input
                   required
                   value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 text-sm text-white focus:border-[#D4A359] focus:outline-none"
+                  onChange={(e) => {
+                    setLocation(e.target.value);
+                    setFieldResults((prev) => (prev ? { ...prev, location: undefined } : prev));
+                  }}
+                  className={inputCls("location")}
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1 block font-mono-case text-xs uppercase text-[#D4A359]">
-                Master Seal Code (Combined from Clues)
-              </label>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label className="font-mono-case text-xs uppercase text-[#D4A359]">
+                  Master Seal Code (Combined from Clues)
+                </label>
+                {statusBadge("secret_code")}
+              </div>
               <input
                 value={secretCode}
-                onChange={(e) => setSecretCode(e.target.value)}
-                className="w-full rounded-xl border border-white/15 bg-black/50 px-4 py-2.5 font-mono-case text-sm uppercase tracking-wider text-white focus:border-[#D4A359] focus:outline-none"
+                onChange={(e) => {
+                  setSecretCode(e.target.value);
+                  setFieldResults((prev) => (prev ? { ...prev, secret_code: undefined } : prev));
+                }}
+                className={inputCls("secret_code", "font-mono-case uppercase tracking-wider")}
               />
             </div>
 
