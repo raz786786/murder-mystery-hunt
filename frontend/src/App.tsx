@@ -11,6 +11,7 @@ const AppShell: React.FC = () => {
   const { user, loading } = useAuth();
   const [activeTab, setActiveTab] = useState<string>("caseboard");
   const [openActiveSignal, setOpenActiveSignal] = useState(0);
+  const [openBoardSignal, setOpenBoardSignal] = useState(0);
 
   useEffect(() => {
     if (user?.role === "admin") setActiveTab("admin");
@@ -21,6 +22,8 @@ const AppShell: React.FC = () => {
     setActiveTab(tab);
     if (tab === "investigation") {
       setOpenActiveSignal((s) => s + 1);
+    } else if (tab === "caseboard") {
+      setOpenBoardSignal((s) => s + 1);
     }
   };
 
@@ -49,6 +52,7 @@ const AppShell: React.FC = () => {
         ) : (
           <TeamDashboard
             openActiveSignal={openActiveSignal}
+            openBoardSignal={openBoardSignal}
             onOpenLeaderboard={() => setActiveTab("leaderboard")}
           />
         )}

@@ -539,15 +539,45 @@ def submit_final_accusation(
 
     cfg = repo.get_event_settings()
     norm = lambda v: " ".join(str(v).strip().lower().split())
-    suspect_ok = norm(req.suspect) == norm(cfg["final_suspect"])
+
+    configured_suspect = norm(cfg["final_suspect"])
+    accepted_suspects = {configured_suspect}
+    if configured_suspect == "officer":
+        accepted_suspects.update({"the officer"})
+    suspect_ok = norm(req.suspect) in accepted_suspects
+
     configured_weapon = norm(cfg["final_weapon"])
     accepted_weapons = {configured_weapon}
     if configured_weapon == "poisoned tea in a thermos":
-        accepted_weapons.add("poisoned tea")
+        accepted_weapons.update(
+            {
+                "poisoned tea",
+                "thermos",
+                "thermos of poisoned tea",
+                "tea in a thermos",
+                "poison tea",
+                "poison tea in a thermos",
+                "poisoned calming tea",
+                "calming tea",
+                "calming tea in a thermos",
+                "poisoned tea thermos",
+                "poisoned drink in a thermos",
+                "tea",
+            }
+        )
     weapon_ok = norm(req.weapon) in accepted_weapons
-    location_ok = norm(req.location) == norm(cfg["final_location"])
+
+    configured_location = norm(cfg["final_location"])
+    accepted_locations = {configured_location}
+    if configured_location == "cped backside":
+        accepted_locations.update({"cped", "backside of cped", "cped back"})
+    location_ok = norm(req.location) in accepted_locations
+
     expected_code = norm(cfg.get("final_secret_code", ""))
-    code_ok = (not expected_code) or (norm(req.secret_code) == expected_code)
+    accepted_codes = {expected_code}
+    if expected_code == "crimson-7":
+        accepted_codes.update({"crimson 7", "crimson7"})
+    code_ok = (not expected_code) or (norm(req.secret_code) in accepted_codes)
 
     is_correct = suspect_ok and weapon_ok and location_ok and code_ok
     points_awarded = int(cfg.get("final_bonus_points", 1000)) if is_correct else 0

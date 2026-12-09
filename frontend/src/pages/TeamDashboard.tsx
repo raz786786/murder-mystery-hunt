@@ -25,6 +25,7 @@ import { EliminatedOverlay } from "../components/EliminatedOverlay";
 
 interface Props {
   openActiveSignal?: number;
+  openBoardSignal?: number;
   onOpenLeaderboard: () => void;
 }
 
@@ -37,7 +38,11 @@ const STATUS_BADGE: Record<ClueStatus, { label: string; cls: string }> = {
   completed: { label: "VERIFIED", cls: "border-emerald-500/60 bg-emerald-500/20 text-emerald-300" },
 };
 
-export const TeamDashboard: React.FC<Props> = ({ openActiveSignal = 0, onOpenLeaderboard }) => {
+export const TeamDashboard: React.FC<Props> = ({
+  openActiveSignal = 0,
+  openBoardSignal = 0,
+  onOpenLeaderboard,
+}) => {
   const { refreshUser } = useAuth();
   const [board, setBoard] = useState<CaseboardResponse | null>(null);
   const [selectedClueId, setSelectedClueId] = useState<string | null>(null);
@@ -61,6 +66,13 @@ export const TeamDashboard: React.FC<Props> = ({ openActiveSignal = 0, onOpenLea
     }, 10000);
     return () => clearInterval(timer);
   }, []);
+
+  // When user clicks "Caseboard" tab in Navbar, return from clue/final view to Caseboard
+  useEffect(() => {
+    if (!openBoardSignal) return;
+    setSelectedClueId(null);
+    setShowFinal(false);
+  }, [openBoardSignal]);
 
   // When user clicks "Investigation" tab in Navbar, jump into current active lead
   useEffect(() => {
@@ -187,6 +199,32 @@ export const TeamDashboard: React.FC<Props> = ({ openActiveSignal = 0, onOpenLea
 
   return (
     <div className="space-y-6">
+      {/* Case Briefing Intro Banner */}
+      <div className="dossier-card rounded-2xl p-5 sm:p-6">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="stamp-badge text-[10px] font-bold text-[#E5383B]">
+            CASE BRIEFING • {board.event.is_active ? "LIVE INVESTIGATION" : "STANDBY"}
+          </span>
+          {board.track && (
+            <span
+              className="rounded-full border px-2.5 py-0.5 font-mono-case text-[10px] font-bold text-[#F4EFE4]"
+              style={{
+                borderColor: `${board.track.color || "#C81D25"}80`,
+                backgroundColor: `${board.track.color || "#C81D25"}20`,
+              }}
+            >
+              {board.track.name}
+            </span>
+          )}
+        </div>
+        <h1 className="font-display mt-1.5 text-2xl font-extrabold tracking-wide text-[#F4EFE4] sm:text-3xl">
+          {board.event.event_title}
+        </h1>
+        <p className="mt-1.5 max-w-4xl text-xs leading-relaxed text-[#D4C9B8] sm:text-sm">
+          {board.event.event_subtitle}
+        </p>
+      </div>
+
       {/* 4-Card HUD Summary Strip (Matches Caseboard Mockup) */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {/* Card 1: Your Squad */}
